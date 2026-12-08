@@ -278,7 +278,7 @@ To explore the plots without submitting a job, open the [bundled Darling/Lightho
 | Problem | What to Check |
 | --- | --- |
 | FASTA upload fails | Confirm the file is a plain FASTA file and is within the server upload limit. |
-| No populations are detected | Check that headers follow `>locus|population_or_species|individual|allele`. |
+| No populations are detected | Check that headers follow `>locus\|population_or_species\|individual\|allele`. |
 | Wrong population names appear | Check the second field of each FASTA header. This field defines the detected population/species name. |
 | Job fails | Refresh status and, if available, contact the server administrator with the run ID. |
 | Archive is missing | The job may have completed without producing the expected archive. Contact the server administrator with the run ID. |
