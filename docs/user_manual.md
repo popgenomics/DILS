@@ -203,7 +203,7 @@ Key references for these statistics include Nei (1987), Nei and Li (1979), Tajim
 
 The mean and standard deviation of Tajima's D across loci for both populations are candidate statistics at every two-population hierarchical model comparison. [Predictor inventory and aggregation](development/SUMMARY_STATISTICS_AUDIT.md)
 
-RNAseqFGT applies the four-gamete test to the original FASTA as a separate recombination diagnostic. Records with the same locus are pooled across populations, and the `Species` column gives the first record's population label. The archived table is outside the inference predictor set. The nMin convention describes ABC preprocessing. Downstream ploidy and phasing compatibility is still under review. [RNAseqFGT limits](../RELEASE_NOTES.md#validation-and-limitations)
+RNAseqFGT applies the four-gamete test to the original FASTA as a separate recombination diagnostic. Records with the same locus are pooled across populations, and the `Species` column gives the first record's population label. These results are not used for demographic inference. The nMin convention describes ABC preprocessing. Downstream ploidy and phasing compatibility is still under review. [RNAseqFGT limits](../RELEASE_NOTES.md#validation-and-limitations)
 
 ## 12. Submission, Status, and Resources
 
@@ -217,7 +217,7 @@ Common statuses:
 - `completed`: the job completed successfully and the final archive exists.
 - `failed`: the job failed, timed out, was cancelled, or exited non-zero.
 - `completed_missing_archive`: Slurm completed successfully, but the expected results archive was not found.
-- `unknown`: neither available scheduler source could confirm the state, and no terminal state was previously recorded.
+- `unknown`: DILS could not determine the current status of the analysis.
 
 The archive is downloadable when present, including when the scheduler state is unknown. Cluster accounting controls how long a completed state can be retrieved.
 
@@ -227,7 +227,7 @@ Cluster deployment details are documented separately in `docs/cluster_deployment
 
 ## 13. Email Notifications
 
-Streamlit does not send email. If a server administrator enables notifications, the current backend writes local `.eml` files in the run's `metadata/notifications/` directory.
+DILS saves notification messages locally but does not send emails. If notifications are enabled, you can find the `.eml` files in the run's `metadata/notifications/` directory.
 
 The app requires an **Email address** before submission when notifications are enabled. It uses this address as the recipient in the local file. The files can record:
 
