@@ -6,6 +6,7 @@ DILS is a workflow for demographic inference from multilocus DNA sequence data. 
 
 ## Documentation
 
+- [Reproducible native installation with Micromamba](docs/installation.md)
 - User manual: [`docs/user_manual.md`](docs/user_manual.md)
 - Cluster/admin deployment guide: [`docs/cluster_deployment.md`](docs/cluster_deployment.md)
 - Streamlit configuration example: [`streamlit/settings.example.yaml`](streamlit/settings.example.yaml)

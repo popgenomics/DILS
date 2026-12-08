@@ -144,14 +144,15 @@ rule targets:
 		PCAcontribSS = expand("{timeStamp}/table_contrib_PCA_SS.txt", timeStamp=timeStamp),
 		PCAeigenSS = expand("{timeStamp}/table_eigenvalues_PCA_SS.txt", timeStamp=timeStamp)
 
+	output:
+		expand("{timeStamp}.tar.gz", timeStamp=timeStamp)
 
 	shell:
 		"""
-		tar -zcvf {timeStamp}.tar.gz {input.generalInfos} {input.lociInfos} {input.yaml} {input.Nref} {input.ABCloci} {input.ABCglobal} {input.ABCjsfs} {input.recombination} {input.hierarchicalModel} {input.reportModelComp} {input.locusSpecificModelComp} {input.priorfile} {input.posteriorBest} {input.posteriorBestRF}  {input.posteriorBest3} {input.posteriorBestRF3} {input.reportBest3} {input.gof} {input.gof2} {input.gofSFS} {input.gofSFS2} {input.allGOF} {input.PCAcoordSS} {input.PCAcontribSS} {input.PCAeigenSS}
+		tar -zcvf {output:q} {input.generalInfos} {input.lociInfos} {input.yaml} {input.Nref} {input.ABCloci} {input.ABCglobal} {input.ABCjsfs} {input.recombination} {input.hierarchicalModel} {input.reportModelComp} {input.locusSpecificModelComp} {input.priorfile} {input.posteriorBest} {input.posteriorBestRF}  {input.posteriorBest3} {input.posteriorBestRF3} {input.reportBest3} {input.gof} {input.gof2} {input.gofSFS} {input.gofSFS2} {input.allGOF} {input.PCAcoordSS} {input.PCAcontribSS} {input.PCAeigenSS}
 		touch slurm_tmp.out
 		rm slurm*out
 		rm -rf {timeStamp}
-		sleep 30
 		"""
 
 
@@ -169,7 +170,8 @@ rule fasta2ABC_2pops:
 		mu={mu},
 		rho_over_theta={rho_over_theta}
 	input:
-		expand("{infile}", infile=infile)
+		expand("{infile}", infile=infile),
+		config_yaml
 	output:
 		expand("{timeStamp}/general_infos.txt", timeStamp=timeStamp),
 		expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
@@ -202,7 +204,6 @@ rule fasta2ABC_2pops:
 		echo "date,"${{date_tmp}}>>{timeStamp}/general_infos.txt
 		echo {params.Nref}>>{timeStamp}/Nref.txt
 		cp {config_yaml} {timeStamp}/config.yaml
-		sleep 30
 		"""
 
 
@@ -220,7 +221,7 @@ rule RNAseqFGT:
 	threads: 1
 	shell:	
 		"""
-		sh {binpath}/RNAseqFGT.sh {params.nameA} {params.nameB} {input.infos} {input.fasta} {input.nLoci} {output.tmp} {output.results} {binpath} || true
+		bash {binpath:q}/RNAseqFGT.sh {params.nameA:q} {params.nameB:q} {input.infos:q} {input.fasta:q} {input.nLoci:q} {output.tmp:q} {output.results:q} {binpath:q}
 		"""
 
 
@@ -229,11 +230,13 @@ rule simulationsModelComp:
 		nmultilocus={nmultilocus}
 	input:
 		"{timeStamp}/bpfile",
+		config_yaml,
 		"{timeStamp}/nLoci.txt"
 	output:
 		"{timeStamp}/modelComp/{model}_{i}/bpfile",
 		"{timeStamp}/modelComp/{model}_{i}/priorfile.txt",
-		"{timeStamp}/modelComp/{model}_{i}/ABCstat.txt"
+		"{timeStamp}/modelComp/{model}_{i}/ABCstat.txt",
+		"{timeStamp}/modelComp/{model}_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
@@ -249,6 +252,9 @@ rule modelComparison:
 		#expand("{timeStamp}/estim/posterior_IM_2M_2N.txt", timeStamp=timeStamp),
 		ABCglobal = expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
 		ABClocus = expand("{timeStamp}/ABCstat_loci.txt", timeStamp=timeStamp),
+		obs_sfs=expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
+		sim_priors=expand("{timeStamp}/modelComp/{model}_{i}/priorfile.txt", timeStamp=timeStamp, model=MODELS_COMP, i=ITERATIONS_MODEL_COMP),
+		sim_sfs=expand("{timeStamp}/modelComp/{model}_{i}/ABCjsfs.txt", timeStamp=timeStamp, model=MODELS_COMP, i=ITERATIONS_MODEL_COMP),
 		ABCsimulations = expand("{timeStamp}/modelComp/{model}_{i}/ABCstat.txt", timeStamp=timeStamp, model=MODELS_COMP, i=ITERATIONS_MODEL_COMP)
 	output:
 		expand("{timeStamp}/modelComp/report_{nameA}_{nameB}.txt", timeStamp=timeStamp, nameA=nameA, nameB=nameB),
@@ -271,24 +277,28 @@ rule simulation_best_model:
 	params:
 		nmultilocus={nmultilocus}
 	input:
+		config_yaml,
 		best="{timeStamp}/modelComp/best_model.txt",
 		bpfile="{timeStamp}/bpfile",
 		nLoci="{timeStamp}/nLoci.txt",
 	output:
 		"{timeStamp}/best_model/best_model_{i}/priorfile.txt",
-		"{timeStamp}/best_model/best_model_{i}/ABCstat.txt"
+		"{timeStamp}/best_model/best_model_{i}/ABCstat.txt",
+		"{timeStamp}/best_model/best_model_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} best_model best_model {config_yaml} {timeStamp} {modeBarrier} {binpath}
-		sleep 30
 		"""
 
 rule estimation_best_model:
 	input:
 		best=expand("{timeStamp}/modelComp/best_model.txt", timeStamp=timeStamp),
 		obs=expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
+		obs_sfs=expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
+		sim_priors=expand("{timeStamp}/best_model/best_model_{i}/priorfile.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3),
+		sim_sfs=expand("{timeStamp}/best_model/best_model_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3),
 		simulations=expand("{timeStamp}/best_model/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3)
 	output:
 		expand("{timeStamp}/best_model/priorfile.txt", timeStamp=timeStamp),
@@ -310,21 +320,26 @@ rule simulation_best_model_2:
 		nmultilocus={nmultilocus}
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model/posterior_bestModel.txt"
 	output:
-		"{timeStamp}/best_model_2/best_model_{i}/ABCstat.txt"
+		"{timeStamp}/best_model_2/best_model_{i}/priorfile.txt",
+		"{timeStamp}/best_model_2/best_model_{i}/ABCstat.txt",
+		"{timeStamp}/best_model_2/best_model_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations_gof} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} best_model_2 best_model ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} joint {binpath}
-		sleep 30
 		"""
 
 rule estimation_best_model_2:
 	input:
 		best=expand("{timeStamp}/modelComp/best_model.txt", timeStamp=timeStamp),
 		obs=expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
+		obs_sfs=expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
+		sim_priors=expand("{timeStamp}/best_model_2/best_model_{i}/priorfile.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2),
+		sim_sfs=expand("{timeStamp}/best_model_2/best_model_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2),
 		simulations=expand("{timeStamp}/best_model_2/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2)
 	output:
 		expand("{timeStamp}/best_model_2/posterior_bestModel.txt", timeStamp=timeStamp)
@@ -340,21 +355,26 @@ rule simulation_best_model_3:
 		nmultilocus={nmultilocus}
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model_2/posterior_bestModel.txt"
 	output:
-		"{timeStamp}/best_model_3/best_model_{i}/ABCstat.txt"
+		"{timeStamp}/best_model_3/best_model_{i}/priorfile.txt",
+		"{timeStamp}/best_model_3/best_model_{i}/ABCstat.txt",
+		"{timeStamp}/best_model_3/best_model_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations_gof} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} best_model_3 best_model ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} randomBeta {binpath}
-		sleep 30
 		"""
 
 rule estimation_best_model_3:
 	input:
 		best=expand("{timeStamp}/modelComp/best_model.txt", timeStamp=timeStamp),
 		obs=expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
+		obs_sfs=expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
+		sim_priors=expand("{timeStamp}/best_model_3/best_model_{i}/priorfile.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3),
+		sim_sfs=expand("{timeStamp}/best_model_3/best_model_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3),
 		simulations=expand("{timeStamp}/best_model_3/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3)
 	output:
 		expand("{timeStamp}/best_model_3/report_{nameA}_{nameB}.txt", timeStamp=timeStamp, nameA=nameA, nameB=nameB),
@@ -372,21 +392,26 @@ rule simulation_best_model_4:
 		nmultilocus={nmultilocus}
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model_3/posterior_bestModel.txt"
 	output:
-		"{timeStamp}/best_model_4/best_model_{i}/ABCstat.txt"
+		"{timeStamp}/best_model_4/best_model_{i}/priorfile.txt",
+		"{timeStamp}/best_model_4/best_model_{i}/ABCstat.txt",
+		"{timeStamp}/best_model_4/best_model_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations_gof} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} best_model_4 best_model ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} joint {binpath}
-		sleep 30
 		"""
 
 rule estimation_best_model_4:
 	input:
 		best=expand("{timeStamp}/modelComp/best_model.txt", timeStamp=timeStamp),
 		obs=expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
+		obs_sfs=expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
+		sim_priors=expand("{timeStamp}/best_model_4/best_model_{i}/priorfile.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2),
+		sim_sfs=expand("{timeStamp}/best_model_4/best_model_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2),
 		simulations=expand("{timeStamp}/best_model_4/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2)
 	output:
 		expand("{timeStamp}/best_model_4/posterior_bestModel.txt", timeStamp=timeStamp)
@@ -402,21 +427,26 @@ rule simulation_best_model_5:
 		nmultilocus={nmultilocus}
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model_4/posterior_bestModel.txt"
 	output:
-		"{timeStamp}/best_model_5/best_model_{i}/ABCstat.txt"
+		"{timeStamp}/best_model_5/best_model_{i}/priorfile.txt",
+		"{timeStamp}/best_model_5/best_model_{i}/ABCstat.txt",
+		"{timeStamp}/best_model_5/best_model_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations_gof} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} best_model_5 best_model ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} randomBeta {binpath}
-		sleep 30
 		"""
 
 rule estimation_best_model_5:
 	input:
 		best=expand("{timeStamp}/modelComp/best_model.txt", timeStamp=timeStamp),
 		obs=expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
+		obs_sfs=expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
+		sim_priors=expand("{timeStamp}/best_model_5/best_model_{i}/priorfile.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3),
+		sim_sfs=expand("{timeStamp}/best_model_5/best_model_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3),
 		simulations=expand("{timeStamp}/best_model_5/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_1_3)
 	output:
 		expand("{timeStamp}/best_model_5/report_{nameA}_{nameB}.txt", timeStamp=timeStamp, nameA=nameA, nameB=nameB),
@@ -436,22 +466,24 @@ rule simulation_gof:
 		nmultilocus={nmultilocus}
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model/posterior_bestModel.txt"
 	output:
-		"{timeStamp}/gof/gof_{i}/ABCstat.txt"
+		"{timeStamp}/gof/gof_{i}/ABCstat.txt",
+		"{timeStamp}/gof/gof_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations_gof} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} gof gof ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} joint {binpath}
-		sleep 30
 		"""
 
 rule gof:
 	input:
 		expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
 		expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
-		expand("{timeStamp}/gof/gof_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_GOF)
+		expand("{timeStamp}/gof/gof_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_GOF),
+		expand("{timeStamp}/gof/gof_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_GOF)
 	output:
 		"{timeStamp}/gof/goodness_of_fit_test.txt",
 		"{timeStamp}/gof/gof_sfs.txt"
@@ -467,22 +499,28 @@ rule simulation_gof_2:
 		nmultilocus={nmultilocus}
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model_5/posterior_bestModel.txt"
 	output:
-		"{timeStamp}/gof_2/gof_{i}/ABCstat.txt"
+		"{timeStamp}/gof_2/gof_{i}/ABCstat.txt",
+		"{timeStamp}/gof_2/gof_{i}/ABCjsfs.txt"
 	threads: 1
 	shell:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/{submit_simulations_gof} {outgroup} {params.nmultilocus} {wildcards.i} ${{best_model}} {nameA} {nameB} gof_2 gof ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} joint {binpath}
-		sleep 30
 		"""
 
 rule gof_2:
 	input:
 		expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
 		expand("{timeStamp}/ABCjsfs.txt", timeStamp=timeStamp),
-		expand("{timeStamp}/gof_2/gof_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_GOF)
+		expand("{timeStamp}/gof_2/gof_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_GOF),
+		expand("{timeStamp}/gof_2/gof_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_GOF),
+		expand("{timeStamp}/best_model/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_GOF),
+		expand("{timeStamp}/best_model/best_model_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_GOF),
+		expand("{timeStamp}/gof/gof_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_GOF),
+		expand("{timeStamp}/gof/gof_{i}/ABCjsfs.txt", timeStamp=timeStamp, i=ITERATIONS_GOF)
 	output:
 		"{timeStamp}/distribution_PCA.txt",
 		"{timeStamp}/gof_2/goodness_of_fit_test.txt",
@@ -505,7 +543,6 @@ rule PCA_SS:
 	shell:
 		"""
 		Rscript {binpath}/PCA.R timeStamp={timeStamp}
-		sleep 30
 		"""
 
 
@@ -516,6 +553,7 @@ rule simulation_locus_modelComp:
 		niterations=1
 	input:
 		best="{timeStamp}/modelComp/best_model.txt",
+		bpfile="{timeStamp}/bpfile",
 		posterior="{timeStamp}/best_model/posterior_bestModel.txt"
 	output:
 		"{timeStamp}/locus_modelComp/isolation/ABCstat.txt",
@@ -525,12 +563,13 @@ rule simulation_locus_modelComp:
 		"""
 		best_model=$(cat {input.best})
 		{python} {binpath}/submit_simulations_2pop_test_monolocus.py {outgroup} {params.nmultilocus} {params.niterations} ${{best_model}} {nameA} {nameB} locus_modelComp ${{PWD}}/{input.posterior} {timeStamp} {modeBarrier} {binpath} {population_growth}
-		sleep 30
 		"""
 
 
 rule locus_modelComp:
 	input:
+		expand("{timeStamp}/ABCstat_global.txt", timeStamp=timeStamp),
+		expand("{timeStamp}/ABCstat_loci.txt", timeStamp=timeStamp),
 		"{timeStamp}/modelComp/hierarchical_models.txt",
 		"{timeStamp}/locus_modelComp/isolation/ABCstat.txt",
 		"{timeStamp}/locus_modelComp/migration/ABCstat.txt"

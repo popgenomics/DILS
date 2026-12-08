@@ -110,7 +110,7 @@ codonTable = {'AAA': {'aa': 'K', 'nN': 2.6666666666666665, 'nS': 0.3333333333333
 #alignA = fasta2dic(seqA)
 
 
-def fasta2list(fastaFile, nameA, nameOut, nMin, max_N_tolerated):
+def fasta2list(fastaFile, nameA, nameOut, nMin, max_N_tolerated, region):
 	L = {}
 	res = {} # res[species][locus]['seq', 'id']
 	res[nameA] = {}
@@ -118,7 +118,7 @@ def fasta2list(fastaFile, nameA, nameOut, nMin, max_N_tolerated):
 		res[nameOut] = {}
 	fasta = open(fastaFile).readlines()
 	seqName = [x.split(" ")[0].rstrip().replace('>','') for x in fasta if x[0] == '>']
-	seq = ''.join([x.rstrip() if x[0]!='>' else '@' for x in fasta])[1:].split('@')
+	seq = ''.join([x.rstrip() if x[0]!='>' else '@' for x in fasta])[1:].replace("-", "N").split('@')
 	
 	nsam = {} # number of individuals in both species
 	
@@ -156,8 +156,9 @@ def fasta2list(fastaFile, nameA, nameOut, nMin, max_N_tolerated):
 					if i in res[j]:
 						del res[j][i] # delete locus i
 			else:
-				L[i] = len(res[nameA][i]['seq'][0]) - 3 # remove the last 3 bases to excluse final stop codon
-				L[i] = trunc2triplets(L[i]) # convert the remaining length into a multiple of 3
+				L[i] = len(res[nameA][i]['seq'][0])
+				if region == 'coding':
+					L[i] = trunc2triplets(L[i] - 3) # remove the final triplet and retain complete codons
 				# sub sample nMin sequences from species A
 				sub_sample_A = random.sample(range(nsam[i][nameA]), nMin)
 				sub_seq_A = [ res[nameA][i]['seq'][seq] for seq in sub_sample_A ]
@@ -171,8 +172,9 @@ def fasta2list(fastaFile, nameA, nameOut, nMin, max_N_tolerated):
 					if i in res[j]:
 						del res[j][i] # delete locus i
 			else:
-				L[i] = len(res[nameA][i]['seq'][0]) - 3 # remove the last 3 bases to excluse final stop codon
-				L[i] = trunc2triplets(L[i]) # convert the remaining length into a multiple of 3
+				L[i] = len(res[nameA][i]['seq'][0])
+				if region == 'coding':
+					L[i] = trunc2triplets(L[i] - 3) # remove the final triplet and retain complete codons
 				# sub sample nMin sequences from species A
 				sub_sample_A = random.sample(range(nsam[i][nameA]), nMin)
 				sub_seq_A = [ res[nameA][i]['seq'][seq] for seq in sub_sample_A ]
@@ -246,6 +248,10 @@ def getScalar(align, L, consensus, region, nameA):
 	else:
 		mean = 1
 	
+	# Report zero divergence only if a locus passes site filtering and needs a rate.
+	if mean == 0:
+		return None
+
 	# attribute a scalar of mutation rate for each locus
 	for locus in scalar:
 			scalar[locus] /= mean 
@@ -259,14 +265,15 @@ def getScalar(align, L, consensus, region, nameA):
 
 
 # read the input file
-align = fasta2list(fileName, nameA, nameOut, nMin, max_N_tolerated)  # align[species][locus]['id', 'seq']
+align = fasta2list(fileName, nameA, nameOut, nMin, max_N_tolerated, region)  # align[species][locus]['id', 'seq']
 
 
-if len(align['align'][nameA]) == 0:
-	sys.exit('\n\tERROR in fasta2ABC_1pops.py: no locus found in file {0} corresponding to a correct alignement within {1}\n'.format(fileName, nameA))
-	if nameOut != 'NA':
-		if len(align['align'][nameOut]) == 0:
-			sys.exit('\n\tERROR in fasta1ABC_2pops.py: no locus found in file {0} corresponding {1}\n'.format(fileName, nameOut))
+no_loci = ("No loci retained in {0} (region={1}). Check max_N_tolerated={2}, "
+           "nMin={3} eligible copies per focal population, eligible outgroup coverage "
+           "when requested (nameOutgroup={4}), and Lmin={5} usable sites after filtering."
+          ).format(fileName, region, max_N_tolerated, nMin, nameOut, Lmin)
+if not align['L']:
+	sys.exit(no_loci)
 
 
 # if there is an outgroup -> make a concensus
@@ -379,7 +386,7 @@ if nameOut == 'NA':
 				bpfile_L2.append(int(ceil(nSites)))
 				bpfile_L3.append(nA)
 				bpfile_L4.append(mu) #
-				bpfile_L5.append(mu)
+				bpfile_L5.append(mu*rho_over_theta)
 					
 				# informations about locus
 				res = "{0}\t{1}\t{2}\t{3}\t{4}\n".format(geneName, L, nSites, nSynSegSite, nA)
@@ -394,6 +401,8 @@ if nameOut == 'NA':
 		outfile_ms.close()
 		outfile_info.close()
 
+		if not bpfile_L2:
+			sys.exit(no_loci)
 		bpfile = bpfile_L1 + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L2 ]) + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L3 ]) + '\n'
@@ -496,6 +505,8 @@ if nameOut == 'NA':
 		outfile_ms.close()
 		outfile_info.close()
 
+		if not bpfile_L2:
+			sys.exit(no_loci)
 		bpfile = bpfile_L1 + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L2 ]) + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L3 ]) + '\n'
@@ -588,6 +599,8 @@ else: # if there is an outgroup
 										msStyle[i].append('1')
 
 				if nSites >= Lmin: # if the locus is big enough to be considered
+					if scalar is None:
+						sys.exit("Cannot scale mutation rates: mean ingroup–outgroup divergence is zero.")
 					# ms_like output files
 					locus_ms = ''
 					locus_ms = locus_ms + "//{0}\n".format(geneName)
@@ -616,6 +629,8 @@ else: # if there is an outgroup
 		outfile_ms.close()
 		outfile_info.close()
 
+		if not bpfile_L2:
+			sys.exit(no_loci)
 		bpfile = bpfile_L1 + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L2 ]) + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L3 ]) + '\n'
@@ -691,6 +706,8 @@ else: # if there is an outgroup
 									msStyle[i].append('1')
 
 				if nSites >= Lmin: # if the locus is big enough to be considered
+					if scalar is None:
+						sys.exit("Cannot scale mutation rates: mean ingroup–outgroup divergence is zero.")
 					# ms_like output files
 					locus_ms = ''
 					locus_ms = locus_ms + "//{0}\n".format(geneName)
@@ -720,6 +737,8 @@ else: # if there is an outgroup
 		outfile_ms.close()
 		outfile_info.close()
 
+		if not bpfile_L2:
+			sys.exit(no_loci)
 		bpfile = bpfile_L1 + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L2 ]) + '\n'
 		bpfile += '\t'.join([ str(i) for i in bpfile_L3 ]) + '\n'

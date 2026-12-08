@@ -27,6 +27,8 @@
 #################################################################################################################################
 
 library('abcrf')
+source(file.path(dirname(sub('^--file=', '', grep('^--file=', commandArgs(), value=TRUE))),
+                 'model_comparison_lda.R'), local=TRUE)
 library('viridis')
 library('tidyverse')
 # model_comp_2pop.R nameA=txn nameB=ama nSubdir=20  ntree=1000 
@@ -68,17 +70,8 @@ if(model_demographic == 'migration'){
 		
 		# remove unused statistics
 		toRemove = c(1)
-		for(model in unique(modIndexes)){
-			tmp = which(modIndexes==model)
-			for(i in 1:ncol(data_ss)){
-				if( anyNA(data_ss[,i], recursive=T) || sd(data_ss[-1,i][tmp], na.rm=T)<1e-4 || colnames(data_ss)[i]%in%rejected_statistics  ){
-					toRemove=c(toRemove, i)
-				}
-			}
-		}
-
 		for(i in 1:ncol(data_ss)){
-			if( anyNA(data_ss[,i], recursive=T) || sd(data_ss[-1,i], na.rm=T)<1e-4 || colnames(data_ss)[i]%in%rejected_statistics  ){
+			if( anyNA(data_ss[,i], recursive=T) || colnames(data_ss)[i]%in%rejected_statistics  ){
 				toRemove=c(toRemove, i)
 			}
 		}
@@ -100,9 +93,9 @@ if(model_demographic == 'migration'){
 		}
 		
 		modIndexes = as.factor(modIndexes)
-		mod_iso_mig = abcrf(modIndexes~., data = data.frame(modIndexes, data_ss[-1, -toRemove]), ntree = ntree, paral = T, ncores = ncores)
-		#predicted_model_iso_mig = predict(mod_iso_mig, data.frame(data_ss[1, -toRemove]), training=data.frame(modIndexes, data_ss[-1, -toRemove]), ntree = ntree, paral = T, ncores = ncores)
-		predicted_model_iso_mig = predict(mod_iso_mig, data.frame(obs_loci[, obs_stat]), training=data.frame(modIndexes, data_ss[-1, -toRemove]), ntree = ntree, paral = T, ncores = ncores)
+		comparison = prepare_model_comparison(data.frame(modIndexes, data_ss[-1, -toRemove, drop=FALSE]), obs_loci[, obs_stat, drop=FALSE])
+		mod_iso_mig = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+		predicted_model_iso_mig = predict(mod_iso_mig, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 
 		allocation = predicted_model_iso_mig$allocation
 		post_proba = predicted_model_iso_mig$post.prob

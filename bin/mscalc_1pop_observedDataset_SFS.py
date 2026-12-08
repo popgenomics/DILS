@@ -9,6 +9,7 @@
 
 import os
 import sys
+from math import fsum, isfinite, sqrt
 
 from random import sample
 project_name = sys.argv[1] # the name of the directory containing the project 
@@ -16,25 +17,17 @@ outgroup = int(sys.argv[2]) # if 0: no outgroup, and so, no SFS. If 1: outgroup,
 #print("outgroup is {0}".format(outgroup))
 
 def cr_sqrt(x):
-	# returns the square root of a variable x
-	if x == 0.0:
-		return 0.0
-	else:
-		M = 1.0
-		xN = x 
-		while xN >= 2.0:
-			xN = 0.25*xN
-			M = 2.0*M
-		while xN<0.5:
-			xN = 4.0*xN
-			M = 0.5*M
-		A = xN
-		B = 1.0-xN
-		while 1==1:
-			A = A*(1.0+0.5*B)
-			B = 0.25*(3.0+B)*B*B
-			if B<1.0E-15:
-				return A*M
+	if not isfinite(x) or x < 0:
+		raise ValueError("Invalid square-root argument: {0}".format(x))
+	return sqrt(x)
+
+
+def cr_center(x):
+	# Center around the first value before averaging to preserve small differences.
+	offsets = [value - x[0] for value in x]
+	mean_offset = fsum(offsets) / len(offsets)
+	return [value - mean_offset for value in offsets]
+
 
 def cr_mean(x):
 	# returns the mean of a list
@@ -45,42 +38,26 @@ def cr_mean(x):
 		return(sum(x)/(1.0 * nElement))
 
 def cr_std(x, exp_X):
-	# returns the standard variation of a list
 	nElement = len(x)
-	if nElement == 0:
-		return(0)
-	else:
-		if sum(x) == 0:
-			return(0)
-		else:
-			A = sum( [ i**2 for i in x ] )
-			A = A/(1.0 * nElement)
-			return(cr_sqrt(A-exp_X**2))
+	if not isfinite(exp_X):
+		raise ValueError("Invalid mean for standard deviation: {0}".format(exp_X))
+	if nElement == 0 or sum(x) == 0:
+		return 0
+	return cr_sqrt(fsum(value**2 for value in cr_center(x)) / nElement)
+
 
 def cr_pearsonR(x, y):
-	# computes correlation between arrays x and y
-	sumXi = 0.0
-	sumYi = 0.0
-	sumSquareX = 0.0
-	sumSquareY = 0.0
-	sumXiYi = 0.0
-	
-	nX = len(x)
-	
-	for i in range(nX):
-		sumXi += x[i];
-		sumYi += y[i];
-		sumSquareX += x[i]*x[i];
-		sumSquareY += y[i]*y[i];
-		sumXiYi += x[i]*y[i];
-	
-	numerator = nX*sumXiYi - sumXi * sumYi
-	denom1 = cr_sqrt(nX*sumSquareX - sumXi*sumXi)
-	denom2 = cr_sqrt(nX*sumSquareY - sumYi*sumYi)
+	if len(x) != len(y):
+		raise ValueError("Pearson correlation requires equal-length vectors")
+	if not x:
+		return 0
+	centered_x = cr_center(x)
+	centered_y = cr_center(y)
+	denom1 = cr_sqrt(fsum(value**2 for value in centered_x))
+	denom2 = cr_sqrt(fsum(value**2 for value in centered_y))
 	if denom1 == 0 or denom2 == 0:
-		return(0)
-	else:
-		return(numerator/(denom1*denom2))
+		return 0
+	return fsum(a*b for a, b in zip(centered_x, centered_y)) / (denom1*denom2)
 
 
 def compFreq(sequences, segsites):
@@ -323,7 +300,7 @@ for line in sys.stdin: # read the ms's output from the stdin
 			res += "{0}\t{1:.5f}\t".format(dataset[locus_tmp], bialsites_avg)
 			res += "{0:.5f}\t".format(piA_avg)
 			res += "{0:.5f}\t".format(thetaA_avg)
-			res += "{0:.5f}\t".format(DtajA_avg)
+			res += "{0:.5f}".format(DtajA_avg)
 			res += "\n"
 			outfile_loci.write(res)
 			

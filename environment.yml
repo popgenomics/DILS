@@ -1,0 +1,22 @@
+name: dils
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.13
+  - snakemake-minimal=9.27.2
+  - numpy
+  - streamlit
+  - pandas
+  - plotly
+  - pyyaml
+  - r-base=4.5.3
+  - r-abcrf
+  - r-viridis
+  - r-tidyverse
+  - r-nnet
+  - r-data.table
+  - r-ggplot2
+  - r-ggpubr
+  - r-factominer

@@ -27,6 +27,8 @@
 #################################################################################################################################
 
 library('abcrf')
+source(file.path(dirname(sub('^--file=', '', grep('^--file=', commandArgs(), value=TRUE))),
+                 'model_comparison_lda.R'), local=TRUE)
 library('viridis')
 # model_comp_2pop.R nameA=txn nSubdir=20  ntree=1000 
 for(i in commandArgs()){
@@ -106,25 +108,6 @@ for(m in models){
 }
 
 
-# remove uninformative statistics: those with no variation
-ss_2_remove = c(1)
-for(i in 2:ncol(all_models_sim)){
-	if( sd(all_models_sim[, i] )<1e-4 ){
-		ss_2_remove = c(ss_2_remove, i)
-	}
-}
-
-for(m in names(ss_sim)){
-	for(i in 2:ncol(ss_sim[[m]])){
-		if( sd(ss_sim[[m]][,i] ) <1e-4 ){
-			ss_2_remove = c(ss_2_remove, i)
-		}
-	}
-}
-
-ss_2_remove = unique(ss_2_remove)
-
-
 summary_modelComp = NULL # ex: c('migration_vs_isolation', 'IM_vs_AM', 'Mhomo_vs_Mhetero', 'Nhomo_vs_Nhetero')
 summary_bestModel = NULL # ex: c('migration', 'IM', 'Mhetero', 'Nhetero')
 summary_proba = NULL # ex: c(0.9, 0.6, 0.8, 0.7)
@@ -136,8 +119,9 @@ for(i in 1:length(models)){
 }
 
 modIndexes = as.factor(modIndexes)
-mod_cons_grow = abcrf(modIndexes~., data = data.frame(modIndexes, all_models_sim[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-predicted_model_cons_grow = predict(mod_cons_grow, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, all_models_sim[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+comparison = prepare_model_comparison(data.frame(modIndexes, all_models_sim[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+mod_cons_grow = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+predicted_model_cons_grow = predict(mod_cons_grow, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 
 write('\n#####\n\nMODEL COMPARISON #1: constant versus growth', outfile, append=F)
 write('#confusion matrix:', outfile, append=T)
@@ -180,8 +164,9 @@ for(i in heteroN){
 }
 
 modIndexes = as.factor(modIndexes)
-mod = abcrf(modIndexes~., data = data.frame(modIndexes, all_models[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-predicted_model = predict(mod, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, all_models[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+comparison = prepare_model_comparison(data.frame(modIndexes, all_models[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+mod = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+predicted_model = predict(mod, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 
 write('\n#####\n\nMODEL COMPARISON #2: Nhomo versus Nhetero', outfile, append=T)
 write('#confusion matrix:', outfile, append=T)

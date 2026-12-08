@@ -101,13 +101,17 @@ The generated YAML stores the complete run configuration, including the copied F
 
 Filtering controls which loci are retained for analysis.
 
-- `max_N_tolerated`: maximum proportion of `N` or gaps tolerated in a sequence for a locus. Sequences above this threshold are ignored.
+- `max_N_tolerated`: maximum proportion of `N` or gaps in the full input sequence for a locus. Sequences above this threshold are ignored.
 - `Lmin`: minimum number of treatable sites required for a locus.
-- `nMin`: minimum number of sequences per locus and per population/species. If too few sequences remain after filtering, the locus is excluded.
+- `nMin`: number of chromosome copies to sample per locus in each focal population. DILS treats each FASTA sequence record as one copy. If any focal population has fewer than `nMin` eligible copies after the sequence-level missing-data filter, the locus is excluded.
 
-For noncoding sequence, a site is an aligned nucleotide position across the selected individuals. For coding sequence, a site is treated in codon context; problematic codon alignments, non-synonymous polymorphisms in a codon, excessive ambiguity, or incompatible codon variation can make a position unsuitable.
+For noncoding sequences, DILS uses the entire alignment for site-level missing-data and site-selection filtering. Each site is an aligned nucleotide position across the sampled chromosome copies.
 
-If an outgroup is used, the number of sequences sampled at each locus is standardized for the selected populations/species.
+For coding sequences, DILS removes the final three bases as a precaution and truncates the remaining sequence to a multiple of three. It applies this rule even when the final triplet is a sense codon. Coding sites are then evaluated in codon context, where problematic alignments, excessive ambiguity or incompatible codon variation can make positions unsuitable.
+
+DILS draws exactly `nMin` eligible copies independently for each locus and each focal population, without replacement. When exactly `nMin` copies are eligible, all are used. Diploid allele pairs can be split, odd sample sizes are allowed, and the individuals represented can differ between loci. After sampling, site filters and `Lmin` determine final locus retention.
+
+An outgroup must have at least one eligible sequence at a locus. All eligible outgroup copies are available to build the consensus. The consensus samples a non-`N` base at each position where one is available. The preprocessors use the Python runtime's random state for sampling and consensus and expose no seed setting in the workflow configuration. Repeated runs can therefore draw different copies.
 
 ## 7. Prior Options
 

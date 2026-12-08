@@ -166,7 +166,7 @@ rule RNAseqFGT:
 	threads: 1
 	shell:	
 		"""
-		sh {binpath}/RNAseqFGT_1pop.sh {params.nameA} {input.infos} {input.fasta} {input.nLoci} {output.tmp} {output.results} {binpath} || true
+		bash {binpath:q}/RNAseqFGT_1pop.sh {params.nameA:q} {input.infos:q} {input.fasta:q} {input.nLoci:q} {output.tmp:q} {output.results:q} {binpath:q}
 		"""
 
 rule simulationsModelComp:

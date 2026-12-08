@@ -131,11 +131,6 @@ def _format_file_size(size_bytes: int) -> str:
 
 
 def _render_results_download(metadata: dict[str, Any], show_details: bool) -> None:
-    if status := metadata.get("status"):
-        if status != "completed":
-            return
-    else:
-        return
     if not metadata.get("final_archive_exists"):
         return
 
@@ -151,7 +146,10 @@ def _render_results_download(metadata: dict[str, Any], show_details: bool) -> No
         )
         return
 
-    st.success("Results are ready. The final archive can be opened in the Results viewer.")
+    if metadata.get("status") == "completed":
+        st.success("Results are ready. The final archive can be opened in the Results viewer.")
+    else:
+        st.info("A results archive is available. You can open it in the Results viewer.")
     if show_details:
         st.code(str(archive_path), language=None)
 
@@ -233,7 +231,8 @@ def _render_slurm_status_panel(
         except Exception as exc:
             st.error(f"Could not refresh Slurm job status: {exc}")
         else:
-            st.success("Job status refreshed.")
+            if not metadata.get("status_warning"):
+                st.success("Job status refreshed.")
 
     _render_job_status(metadata, show_details=show_details)
 

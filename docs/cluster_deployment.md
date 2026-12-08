@@ -11,7 +11,7 @@ In a cluster deployment, the app lets users:
 3. generate a DILS YAML configuration;
 4. store run files in a configured runs directory;
 5. submit Snakemake through Slurm;
-6. track job status with `sacct`;
+6. track job status with `sacct` and fall back to `scontrol`;
 7. download the final `.tar.gz` results archive;
 8. optionally delete the uploaded FASTA after successful completion.
 
@@ -27,7 +27,7 @@ The Streamlit app manages web inputs, run directories, metadata, and Slurm submi
 | `bin/Snakefile_2pop` | Snakemake workflow used for two-population/species analyses. |
 | Snakemake | Executes the DILS workflow inside the Slurm allocation. |
 | Slurm / `sbatch` | Queues the Snakemake command as a batch job. |
-| Slurm / `sacct` | Reports job state and exit code during status refresh. |
+| Slurm / `sacct`, `scontrol` | Report job state and exit code during status refresh. |
 | Run directory | Per-analysis directory created by the Streamlit app under `runs_root`. |
 | `metadata.json` | App-managed lifecycle record for one run. Stores paths, status, Slurm job ID, commands, and archive state. |
 | Final archive | The `.tar.gz` file produced by DILS/Snakemake. This is what users download and open in the Results viewer. |
@@ -68,6 +68,7 @@ The execution environment also needs these command-line tools available to the S
 - `snakemake`
 - `sbatch`
 - `sacct`
+- `scontrol` (fallback when accounting cannot provide a job state)
 
 Cluster-specific DILS dependencies must be available to the Snakemake jobs in the environment used by Slurm. The Streamlit app submits a wrapped command through `sbatch`; it does not itself load modules or activate Conda environments unless the configured executable paths do that.
 
@@ -210,7 +211,7 @@ The Streamlit process must be allowed to call `sbatch`. The Slurm job must be ab
 
 ## 9. Status refresh and metadata lifecycle
 
-The app refreshes status with `sacct --parsable2 --noheader --jobs <job_id> --format=JobID,State,ExitCode`.
+The app tries `sacct --parsable2 --noheader --jobs <job_id> --format=JobID,State,ExitCode` first. If accounting cannot provide a job state, it queries `scontrol --oneliner show job <job_id>` on PATH. The controller can report jobs only while it retains their records.
 
 Main statuses:
 
@@ -218,13 +219,15 @@ Main statuses:
 | --- | --- |
 | `created` | Run files were written but Slurm has not been launched. |
 | `submitted` | `sbatch` accepted the job. |
-| `running` | Slurm reports a running or pending-like state. |
+| `pending` | Slurm reports a queued, requeued or configuring job. |
+| `running` | Slurm reports a running, suspended or completing job. |
 | `completed` | Slurm reports `COMPLETED`, exit code is `0:0`, and the final archive exists. |
 | `completed_missing_archive` | Slurm completed successfully but the expected final archive was not found. |
 | `failed` | Slurm reports failure, cancellation, timeout, out-of-memory, node failure, or a non-zero completed exit code. |
 | `submission_failed` | Run files exist, but `sbatch` failed before queuing the job. |
+| `unknown` | No reliable scheduler state is currently available and the run has no previously recorded terminal state. |
 
-The app never marks a run as completed from Slurm state alone. The expected final archive must also exist.
+Refresh preserves previously observed terminal states when the scheduler record is unavailable. The app checks and offers the archive independently of the scheduler state. An archive alone provides no evidence of a successful Slurm exit.
 
 ## 10. Uploaded FASTA cleanup
 
@@ -343,7 +346,7 @@ Before opening to users:
 2. Create `streamlit/settings.yaml`.
 3. Set `local_dev_mode: false`.
 4. Choose `default_cpus` and `default_memory_gb` values consistent with cluster policy.
-5. Confirm `sbatch`, `sacct`, and `snakemake` are available to the Streamlit process.
+5. Confirm `sbatch`, `sacct`, `scontrol`, and `snakemake` are available to the Streamlit process.
 6. Confirm Slurm jobs can read the repository and write to `runs_root`.
 7. Submit a small one-population test run.
 8. Submit a small two-population test run.
@@ -383,8 +386,8 @@ Run a short end-to-end deployment test:
 | Settings do not apply | Confirm `streamlit/settings.yaml` exists and is valid YAML. |
 | Runs are written to the wrong location | Check `runs_root` and `DILS_RUNS_ROOT`. The environment variable overrides the YAML setting. |
 | Submission fails | Check `sbatch_executable`, Slurm account/partition policy, and whether the Streamlit service account may submit jobs. |
-| Status refresh fails | Check `sacct_executable`, Slurm accounting availability, and job visibility for the service account. |
+| Scheduler state is unknown | Check `sacct_executable`, accounting availability, and controller visibility or retention for the job. |
 | Job completes but app shows `completed_missing_archive` | Check Snakemake output and confirm whether `<run_dir>/work/<run_id>.tar.gz` was produced. |
-| Download is unavailable | Confirm metadata has `status: completed`, `final_archive_exists: true`, and a valid `final_archive_path`. |
+| Download is unavailable | Confirm metadata has `final_archive_exists: true` and a readable `final_archive_path` within the run directory. |
 | FASTA was not deleted | Confirm cleanup setting is true, status is `completed`, archive exists, FASTA exists, and metadata does not already have `uploaded_fasta_deleted: true`. |
 

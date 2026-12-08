@@ -27,6 +27,8 @@
 #################################################################################################################################
 
 library('abcrf')
+source(file.path(dirname(sub('^--file=', '', grep('^--file=', commandArgs(), value=TRUE))),
+                 'model_comparison_lda.R'), local=TRUE)
 library('viridis')
 
 parse_useSFS <- function(x) {
@@ -70,11 +72,11 @@ coul = c('#ffffcc', '#c7e9b4', '#7fcdbb', '#41b6c4', '#1d91c0', '#225ea8', '#0c2
 coul = colorRampPalette(coul)
 
 # observed data
-ss = c(1:11, 14:23, 28:31, 40, 41)
+ss = c(1:11, 14:31, 40, 41)
 obs_ss = read.table(paste(timeStamp, '/ABCstat_global.txt', sep=''), h=T)[, ss] # global statistics over all loci (avg and std)
 obs_sfs = read.table(paste(timeStamp, '/ABCjsfs.txt', sep=''), h=T)
 
-ss_obs = cbind(obs_ss, obs_sfs)
+ss_obs = if(useSFS==1) cbind(obs_ss, obs_sfs) else obs_ss
 
 sfs=matrix(as.numeric(obs_sfs), byrow=T, ncol=nMin+1)
 colnames(sfs) = paste('f', nameB, 0:nMin, sep='_')
@@ -105,8 +107,11 @@ for(m in models){
 			# statistics
 			tmp_ss = read.table(paste(timeStamp, '/', sub_dir_sim, '/', m, '_', rep, '/ABCstat.txt', sep=''), h=T)[, ss]
 			
-			tmp_sfs = read.table(paste(timeStamp, '/', sub_dir_sim, '/', m, '_', rep, '/ABCjsfs.txt', sep=''), h=T)
-			tmp = cbind(tmp_ss, tmp_sfs)
+			tmp = tmp_ss
+			if(useSFS==1){
+				tmp_sfs = read.table(paste(timeStamp, '/', sub_dir_sim, '/', m, '_', rep, '/ABCjsfs.txt', sep=''), h=T)
+				tmp = cbind(tmp_ss, tmp_sfs)
+			}
 			
 			ss_sim_tmp = rbind(ss_sim_tmp, tmp)
 			
@@ -124,22 +129,6 @@ for(m in models){
 }
 
 
-# remove uninformative statistics: those with no variation
-ss_2_remove = 1
-for(i in 2:ncol(all_models_sim)){
-	if( sd(all_models_sim[, i] )<1e-5 ){
-		ss_2_remove = c(ss_2_remove, i)
-	}
-}
-
-if(useSFS==0){ # if don't use SFS, then remove the statistics
-	ss_2_remove = c(ss_2_remove, grep('fA', colnames(all_models_sim)))
-}
-
-ss_2_remove = unique(ss_2_remove)
-
-print(colnames(all_models_sim)[-ss_2_remove])
-
 summary_modelComp = NULL # ex: c('migration_vs_isolation', 'IM_vs_AM', 'Mhomo_vs_Mhetero', 'Nhomo_vs_Nhetero')
 summary_bestModel = NULL # ex: c('migration', 'IM', 'Mhetero', 'Nhetero')
 summary_proba = NULL # ex: c(0.9, 0.6, 0.8, 0.7)
@@ -152,8 +141,10 @@ for(i in 1:length(models)){
 
 modIndexes = as.factor(modIndexes)
 
-mod_iso_mig = abcrf(modIndexes~., data = data.frame(modIndexes, all_models_sim[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-predicted_model_iso_mig = predict(mod_iso_mig, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, all_models_sim[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+comparison = prepare_model_comparison(data.frame(modIndexes, all_models_sim[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+print(colnames(comparison$obs))
+mod_iso_mig = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+predicted_model_iso_mig = predict(mod_iso_mig, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 
 write('\n#####\n\nMODEL COMPARISON #1: migration versus isolation', outfile, append=F)
 write('#confusion matrix:', outfile, append=T)
@@ -185,20 +176,12 @@ if(predicted_model_iso_mig$allocation=='migration'){
 		modIndexes = c(modIndexes, rep('SC', nrow(ss_sim[[i]])))
 	}
 	
-	# remove useless stats	
-	ss_2_remove = 1
-	for(i in 2:ncol(all_models)){
-		if( sd(all_models[, i] )<1e-5 ){
-			ss_2_remove = c(ss_2_remove, i)
-		}
-	}
-	ss_2_remove = unique(ss_2_remove)
-
 	#model comparison	
 	modIndexes = as.factor(modIndexes)
 
-	mod = abcrf(modIndexes~., data = data.frame(modIndexes, all_models[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-	predicted_model = predict(mod, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, all_models[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+	comparison = prepare_model_comparison(data.frame(modIndexes, all_models[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+	mod = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+	predicted_model = predict(mod, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 	
 	write('\n#####\n\nMODEL COMPARISON #2: IM versus SC', outfile, append=T)
 	write('#confusion matrix:', outfile, append=T)
@@ -227,20 +210,12 @@ if(predicted_model_iso_mig$allocation=='migration'){
 		Mhetero = rbind(Mhetero, ss_sim[[i]])
 	}
 
-	# remove useless stats	
-	ss_2_remove = 1
-	for(i in 2:ncol(rbind(Mhomo, Mhetero))){
-		if( sd(rbind(Mhomo, Mhetero)[, i] )<1e-5 ){
-			ss_2_remove = c(ss_2_remove, i)
-		}
-	}
-	ss_2_remove = unique(ss_2_remove)
-
 	#model comparison
 	modIndexes = c(rep('Mhomo', nrow(Mhomo)), rep('Mhetero', nrow(Mhetero)))
 	modIndexes = as.factor(modIndexes)
-	mod_Mhomo_Mhetero = abcrf(modIndexes~., data = data.frame(modIndexes, rbind(Mhomo, Mhetero)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-	predicted_model_Mhomo_Mhetero = predict(mod_Mhomo_Mhetero, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, rbind(Mhomo, Mhetero)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+	comparison = prepare_model_comparison(data.frame(modIndexes, rbind(Mhomo, Mhetero)[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+	mod_Mhomo_Mhetero = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+	predicted_model_Mhomo_Mhetero = predict(mod_Mhomo_Mhetero, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 
 	write('\n#####\n\nMODEL COMPARISON #3: Mhomo versus Mhetero', outfile, append=T)
 	write('#confusion matrix:', outfile, append=T)
@@ -272,20 +247,12 @@ if(predicted_model_iso_mig$allocation=='migration'){
 		Nhetero = rbind(Nhetero, ss_sim[[i]])
 	}
 
-	# remove useless stats	
-	ss_2_remove = 1
-	for(i in 2:ncol(rbind(Nhomo, Nhetero))){
-		if( sd(rbind(Nhomo, Nhetero)[, i] )<1e-5 ){
-			ss_2_remove = c(ss_2_remove, i)
-		}
-	}
-	ss_2_remove = unique(ss_2_remove)
-
 	#model comparison
 	modIndexes = c(rep('Nhomo', nrow(Nhomo)), rep('Nhetero', nrow(Nhetero)))
 	modIndexes = as.factor(modIndexes)
-	mod_Nhomo_Nhetero = abcrf(modIndexes~., data = data.frame(modIndexes, rbind(Nhomo, Nhetero)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-	predicted_model_Nhomo_Nhetero = predict(mod_Nhomo_Nhetero, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, rbind(Nhomo, Nhetero)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+	comparison = prepare_model_comparison(data.frame(modIndexes, rbind(Nhomo, Nhetero)[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+	mod_Nhomo_Nhetero = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+	predicted_model_Nhomo_Nhetero = predict(mod_Nhomo_Nhetero, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 	
 	
 	write('\n#####\n\nMODEL COMPARISON #4: Nhomo versus Nhetero', outfile, append=T)
@@ -327,19 +294,11 @@ if(predicted_model_iso_mig$allocation=='isolation'){
 		modIndexes = c(modIndexes, rep('SI', nrow(ss_sim[[i]])))
 	}
 	
-	# remove useless stats	
-	ss_2_remove = 1
-	for(i in 2:ncol(all_models)){
-		if( sd(all_models[, i] )<1e-5 ){
-			ss_2_remove = c(ss_2_remove, i)
-		}
-	}
-	ss_2_remove = unique(ss_2_remove)
-
 	#model comparison
 	modIndexes = as.factor(modIndexes)
-	mod = abcrf(modIndexes~., data = data.frame(modIndexes, all_models[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-	predicted_model = predict(mod, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, all_models[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+	comparison = prepare_model_comparison(data.frame(modIndexes, all_models[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+	mod = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+	predicted_model = predict(mod, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 	
 	write('\n#####\n\nMODEL COMPARISON #2: AM versus SI', outfile, append=T)
 	write('#confusion matrix:', outfile, append=T)
@@ -365,20 +324,12 @@ if(predicted_model_iso_mig$allocation=='isolation'){
 		Nhetero = rbind(Nhetero, ss_sim[[i]])
 	}
 
-	# remove useless stats	
-	ss_2_remove = 1
-	for(i in 2:ncol(rbind(Nhomo, Nhetero))){
-		if( sd(rbind(Nhomo, Nhetero)[, i] )<1e-5 ){
-			ss_2_remove = c(ss_2_remove, i)
-		}
-	}
-	ss_2_remove = unique(ss_2_remove)
-
 	#model comparison
 	modIndexes = c(rep('Nhomo', nrow(Nhomo)), rep('Nhetero', nrow(Nhetero)))
 	modIndexes = as.factor(modIndexes)
-	mod_Nhomo_Nhetero = abcrf(modIndexes~., data = data.frame(modIndexes, rbind(Nhomo, Nhetero)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-	predicted_model_Nhomo_Nhetero = predict(mod_Nhomo_Nhetero, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, rbind(Nhomo, Nhetero)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+	comparison = prepare_model_comparison(data.frame(modIndexes, rbind(Nhomo, Nhetero)[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+	mod_Nhomo_Nhetero = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+	predicted_model_Nhomo_Nhetero = predict(mod_Nhomo_Nhetero, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 	
 	
 	write('\n#####\n\nMODEL COMPARISON #3: Nhomo versus Nhetero', outfile, append=T)
@@ -400,20 +351,12 @@ if(predicted_model_iso_mig$allocation=='isolation'){
 		SI_1N = ss_sim[['SI_1N']]
 		SI_2N = ss_sim[['SI_2N']]
 		
-		# remove useless stats	
-		ss_2_remove = 1
-		for(i in 2:ncol(rbind(SI_1N, SI_2N))){
-			if( sd(rbind(SI_1N, SI_2N)[, i] )<1e-5 ){
-				ss_2_remove = c(ss_2_remove, i)
-			}
-		}
-		ss_2_remove = unique(ss_2_remove)
-
 		#model comparison
 		modIndexes = c(rep('SI_1N', nrow(SI_1N)), rep('SI_2N', nrow(SI_2N)))
 		modIndexes = as.factor(modIndexes)
-		mod_best = abcrf(modIndexes~., data = data.frame(modIndexes, rbind(SI_1N, SI_2N)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-		predicted_best = predict(mod_best, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, rbind(SI_1N, SI_2N)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+		comparison = prepare_model_comparison(data.frame(modIndexes, rbind(SI_1N, SI_2N)[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+		mod_best = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+		predicted_best = predict(mod_best, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 		}else if( predicted_model$allocation == 'AM' ){
 		write('\n#####\n\nMODEL COMPARISON #4: within AM', outfile, append=T)
 		AM_1M_1N = ss_sim[['AM_1M_1N']]
@@ -421,20 +364,12 @@ if(predicted_model_iso_mig$allocation=='isolation'){
 		AM_2M_1N = ss_sim[['AM_2M_1N']]
 		AM_2M_2N = ss_sim[['AM_2M_2N']]
 		
-		# remove useless stats	
-		ss_2_remove = 1
-		for(i in 2:ncol(rbind(AM_1M_1N, AM_1M_2N, AM_2M_1N, AM_2M_2N))){
-			if( sd(rbind(AM_1M_1N, AM_1M_2N, AM_2M_1N, AM_2M_2N)[, i] )<1e-5 ){
-				ss_2_remove = c(ss_2_remove, i)
-			}
-		}
-		ss_2_remove = unique(ss_2_remove)
-
 		#model comparison
 		modIndexes = c(rep('AM_1M_1N', nrow(AM_1M_1N)), rep('AM_1M_2N', nrow(AM_1M_2N)), rep('AM_2M_1N', nrow(AM_2M_1N)), rep('AM_2M_2N', nrow(AM_2M_2N)))
 		modIndexes = as.factor(modIndexes)
-		mod_best = abcrf(modIndexes~., data = data.frame(modIndexes, rbind(AM_1M_1N, AM_1M_2N, AM_2M_1N, AM_2M_2N)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
-		predicted_best = predict(mod_best, data.frame(ss_obs[, -ss_2_remove]), training=data.frame(modIndexes, rbind(AM_1M_1N, AM_1M_2N, AM_2M_1N, AM_2M_2N)[, -ss_2_remove]), ntree = ntree, paral = T, ncores = ncores)
+		comparison = prepare_model_comparison(data.frame(modIndexes, rbind(AM_1M_1N, AM_1M_2N, AM_2M_1N, AM_2M_2N)[, -1, drop=FALSE]), ss_obs[, -1, drop=FALSE])
+		mod_best = abcrf(modIndexes~., data = comparison$training, lda=FALSE, ntree = ntree, paral = T, ncores = ncores)
+		predicted_best = predict(mod_best, comparison$obs, training=comparison$training, ntree = ntree, paral = T, ncores = ncores)
 		}
 		
 	write('#confusion matrix:', outfile, append=T)

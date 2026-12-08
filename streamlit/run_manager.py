@@ -663,9 +663,10 @@ def run_sacct_status(settings: AppSettings, job_id: str) -> SlurmStatus:
             capture_output=True,
             text=True,
             check=False,
+            timeout=10,
         )
-    except OSError as exc:
-        raise RunLaunchError(f"Could not execute sacct: {exc}") from exc
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RunLaunchError(f"Could not query sacct: {exc}") from exc
 
     if completed.returncode != 0:
         detail = (
@@ -678,14 +679,49 @@ def run_sacct_status(settings: AppSettings, job_id: str) -> SlurmStatus:
     return parse_sacct_output(completed.stdout, job_id)
 
 
+def _query_slurm_status(settings: AppSettings, job_id: str) -> SlurmStatus:
+    try:
+        accounting = run_sacct_status(settings, job_id)
+        if accounting.state:
+            return accounting
+        accounting_warning = accounting.warning
+    except RunLaunchError as exc:
+        accounting_warning = str(exc)
+
+    try:
+        completed = subprocess.run(
+            ["scontrol", "--oneliner", "show", "job", job_id],
+            shell=False,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        warning = f"Could not query scontrol: {exc}"
+    else:
+        if completed.returncode == 0:
+            for line in completed.stdout.splitlines():
+                if not line.startswith(f"JobId={job_id} "):
+                    continue
+                state = re.search(r"\sJobState=(\S+)", line)
+                exit_code = re.search(r"\sExitCode=(\d+:\d+)(?:\s|$)", line)
+                if state:
+                    return SlurmStatus(job_id, state[1], exit_code[1] if exit_code else None)
+            warning = f"No matching scontrol job state for Slurm job {job_id}."
+        else:
+            warning = f"scontrol failed: {completed.stderr.strip() or completed.returncode}"
+
+    return SlurmStatus(job_id, None, None, f"{accounting_warning}\n{warning}")
+
+
 def _status_from_slurm(
     slurm_state: str | None,
     slurm_exit_code: str | None,
     final_archive_exists: bool,
-    current_status: str,
 ) -> tuple[str, str | None]:
     if not slurm_state:
-        return current_status, "Could not parse Slurm state from sacct output."
+        return "unknown", "Scheduler state is unavailable."
 
     state = slurm_state.upper()
     if state == "COMPLETED":
@@ -693,6 +729,8 @@ def _status_from_slurm(
             if final_archive_exists:
                 return "completed", None
             return "completed_missing_archive", None
+        if not slurm_exit_code:
+            return "unknown", "Slurm reported COMPLETED without an exit code."
         return "failed", None
 
     if (
@@ -705,14 +743,17 @@ def _status_from_slurm(
             "NODE_FAIL",
             "PREEMPTED",
             "BOOT_FAIL",
+            "DEADLINE",
         }
     ):
         return "failed", None
 
-    if state in {"RUNNING", "PENDING", "CONFIGURING", "COMPLETING", "SUSPENDED"}:
+    if state in {"PENDING", "CONFIGURING", "REQUEUED", "REQUEUE_FED", "REQUEUE_HOLD"}:
+        return "pending", None
+    if state in {"RUNNING", "COMPLETING", "SUSPENDED"}:
         return "running", None
 
-    return current_status, f"Unrecognized Slurm state from sacct: {slurm_state!r}."
+    return "unknown", f"Unrecognized Slurm state: {slurm_state!r}."
 
 
 def _cleanup_uploaded_fasta_after_completion(
@@ -775,20 +816,26 @@ def refresh_slurm_status(
     _ensure_within(paths.expected_archive_path, paths.work_dir, "final archive")
     _ensure_within(paths.expected_archive_path, paths.run_dir, "final archive")
 
-    slurm_status = run_sacct_status(settings, job_id)
+    slurm_status = _query_slurm_status(settings, job_id)
     final_archive_exists = paths.expected_archive_path.is_file()
+    slurm_state, slurm_exit_code = slurm_status.state, slurm_status.exit_code
     next_status, status_warning = _status_from_slurm(
-        slurm_status.state,
-        slurm_status.exit_code,
-        final_archive_exists,
-        str(metadata.get("status", "submitted")),
+        slurm_state, slurm_exit_code, final_archive_exists,
     )
     status_warning = slurm_status.warning or status_warning
+    if next_status == "unknown":
+        saved_state = metadata.get("slurm_state")
+        saved_exit_code = metadata.get("slurm_exit_code")
+        saved_status, _ = _status_from_slurm(saved_state, saved_exit_code, final_archive_exists)
+        if saved_status in {"completed", "completed_missing_archive", "failed"}:
+            next_status = saved_status
+            slurm_state, slurm_exit_code = saved_state, saved_exit_code
+            status_warning = f"{status_warning} Showing the last recorded terminal state."
 
     updates: dict[str, Any] = {
         "status": next_status,
-        "slurm_state": slurm_status.state,
-        "slurm_exit_code": slurm_status.exit_code,
+        "slurm_state": slurm_state,
+        "slurm_exit_code": slurm_exit_code,
         "status_checked_at": datetime.now(timezone.utc).isoformat(),
         "stdout_log_resolved": str(stdout_log_resolved),
         "stderr_log_resolved": str(stderr_log_resolved),
@@ -796,11 +843,8 @@ def refresh_slurm_status(
         "final_archive_path": (
             str(paths.expected_archive_path) if final_archive_exists else None
         ),
+        "status_warning": status_warning,
     }
-    if status_warning:
-        updates["status_warning"] = status_warning
-    else:
-        updates["status_warning"] = None
 
     updated_metadata = update_run_metadata(metadata_path, updates)
     cleanup_updates = _cleanup_uploaded_fasta_after_completion(
