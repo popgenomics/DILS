@@ -32,8 +32,7 @@ D5a submitted fresh light-mode Slurm runs with the preserved D2 Darling and Darl
 D5b prepares the public release from the upstream baseline and the validated
 net maintenance changes. The release candidate includes the English
 installation, user, scientific and administrator documentation, portable
-examples, and the proposed release notes. The clean-checkout and
-publication audits precede any publication. [Release notes](../../RELEASE_NOTES.md)
+examples, and the proposed release notes. The clean-checkout and local publication audits passed. Publication remains pending developer approval. [Release notes](../../RELEASE_NOTES.md)
 
 ## Later · Infusion parameter-estimation evaluation
 

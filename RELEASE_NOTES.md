@@ -79,6 +79,16 @@ They do not measure scientific calibration, model recovery or inference
 accuracy. The two-population run used the AM isolation shortcut. Focused
 regressions cover the heterogeneous migration path separately.
 
+The release checkout passed both dry-run DAGs, a localhost Streamlit
+startup and Results viewer check, and 25 automated tests that do not
+generate demographic simulations. The two simulation-generating tests had
+already passed on the same scientific code. Both native helpers rebuilt
+from source. The rebuilt RNAseqFGT reproduced the bundled executable's
+turtle output. The 473 locked package URLs and SHA-256 checksums matched
+the installed package records and cached archives. An offline transaction
+dry run resolved the explicit lock. The startup checks reused the locked
+runtime. A fresh environment was not installed.
+
 - The broader ploidy and phasing audit is deferred. FASTA subsampling and
   outgroup consensus are stochastic, with no preprocessing seed exposed
   through the run YAML. Simulations and inference have additional random
