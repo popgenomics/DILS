@@ -2,10 +2,9 @@
 
 ## 1. System requirements
 
-These instructions are for Ubuntu on a 64-bit Intel or AMD computer. Run
-`uname -m` and check that it prints `x86_64`. The released software
-environment and supplied executables target Linux x86-64 with glibc.
-The release checks used this platform. See the [validation report](development/FINAL_VALIDATION.md)
+DILS has been tested on 64-bit Linux computers with Intel or AMD processors.
+These instructions are for Ubuntu on those computers. Run `uname -m` and
+check that it prints `x86_64`. See the [validation report](development/FINAL_VALIDATION.md)
 for the analyses tested.
 
 Open a Bash terminal and install the download and editing tools:
@@ -22,12 +21,12 @@ To submit through the web interface, see the [cluster deployment guide](cluster_
 ## 2. Installing Micromamba
 
 Micromamba installs software into a separate directory called an environment.
-This keeps the DILS versions of Python, R, and other software independent of
-your system installation. It is the recommended way to install the tested
-package versions. DILS can also use equivalent software already installed
+This keeps the DILS versions of Python, R, and other software separate from
+your system software. We recommend Micromamba to install the versions used
+to test DILS. DILS can also use equivalent software already installed
 on your system.
 
-Download the official Micromamba executable and install it for your account:
+Download Micromamba from its official site and install it for your account.
 
 ```bash
 dils_downloads=$(mktemp -d)
@@ -38,9 +37,10 @@ mkdir -p "$HOME/.local/bin"
 install -m 755 "$dils_downloads/bin/micromamba" "$HOME/.local/bin/micromamba"
 ```
 
-Tell Bash where to find the executable and where Micromamba should store its
-environments and package cache. The settings below also apply in new Bash
-terminals.
+The commands below tell Bash to look for Micromamba in `$HOME/.local/bin`.
+They also tell Micromamba to keep the installed software and downloaded
+packages in `$HOME/.local/share/dils-micromamba`. These settings also apply
+in new Bash terminals.
 
 ```bash
 touch "$HOME/.bashrc"
@@ -52,15 +52,14 @@ source "$HOME/.bashrc"
 micromamba --version
 ```
 
-If you already use Micromamba, you can keep your existing environment
-location. The commands in this guide use `micromamba run` to select the
-DILS environment each time. You do not need to activate it by hand.
+If you already use Micromamba, you can keep the folder where it stores your
+software. The `micromamba run` commands in this guide select the DILS
+software automatically.
 [Micromamba installation reference](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html)
 
 ## 3. Downloading DILS
 
-Use Git to download the official release. The version tag selects the
-published files for `v2026.1`.
+Use Git to download the official DILS version `v2026.1`.
 
 ```bash
 cd "$HOME"
@@ -69,12 +68,12 @@ cd "$HOME/DILS-v2026.1"
 git describe --tags --exact-match
 ```
 
-Git may say that you are in a detached HEAD state. This is expected when
-you select a release tag. [DILS v2026.1](https://github.com/popgenomics/DILS/releases/tag/v2026.1)
+Git may display the message “detached HEAD”. This is normal when you
+download a specific version of DILS. [DILS v2026.1](https://github.com/popgenomics/DILS/releases/tag/v2026.1)
 
 ## 4. Installing the required software
 
-From the DILS directory, create the environment:
+Install the software required by DILS from the DILS directory.
 
 ```bash
 cd "$HOME/DILS-v2026.1"
@@ -82,15 +81,15 @@ micromamba create -n dils -f envs/dils-linux-64.explicit.txt
 ```
 
 This installs Python, R, the scientific packages, Snakemake and Streamlit.
-The [lock file](../envs/dils-linux-64.explicit.txt) lists the exact package
-builds and checksums from conda-forge and Bioconda. The two C programs,
-`msnsam` and `RNAseqFGT`, come with DILS and normally need no separate
-installation. If you already have an environment named `dils` that you
-want to keep, choose a new name and use it in place of `dils` throughout
-this guide.
+The [lock file](../envs/dils-linux-64.explicit.txt) lists the exact software
+versions used to test DILS. Micromamba installs them from conda-forge and
+Bioconda. DILS includes compiled versions of `msnsam` and `RNAseqFGT`, so
+you normally do not need to install them separately. If you already have
+an environment named `dils` that you want to keep, choose a new name and
+use it in place of `dils` throughout this guide.
 
-Install PyPy separately. DILS calls this Python interpreter as `pypy` when
-it reads FASTA alignments and calculates summary statistics. The commands
+Install PyPy separately. DILS uses PyPy to read FASTA alignments and
+calculate summary statistics. It looks for the command `pypy`. The commands
 below install PyPy 8.1.1 with Python 3.12.15, the version used in validation.
 If you already have this installation, keep it and check that `pypy` is
 available before continuing.
@@ -104,8 +103,9 @@ tar -xzf "$dils_downloads/pypy.tar.gz" -C "$HOME/.local/opt"
 ln -s "$HOME/.local/opt/pypy3.12-v8.1.1-linux64/bin/pypy3" "$HOME/.local/bin/pypy"
 ```
 
-If the link already exists, see [Troubleshooting](#10-troubleshooting)
-before replacing it. [Official PyPy downloads](https://pypy.org/download.html)
+If a command named `pypy` already exists in `$HOME/.local/bin`, see
+[Troubleshooting](#10-troubleshooting) before replacing it.
+[Official PyPy downloads](https://pypy.org/download.html)
 
 ## 5. Checking your installation
 
@@ -122,8 +122,8 @@ test -x bin/msnsam && test -x bin/RNAseqFGT && echo "Both DILS executables are p
 ```
 
 Opening the example archive in the next section checks the web interface.
-A dry run in [section 7](#run-snakemake-from-the-command-line) checks that
-Snakemake can plan an analysis before it runs any simulations.
+A dry run in [section 7](#run-snakemake-from-the-command-line) checks your
+analysis settings and input paths without running the analysis.
 
 <a name="start-streamlit-locally"></a>
 
@@ -168,9 +168,9 @@ Use a new working directory for each analysis. If `mkdir "$work"` reports
 that the directory already exists, choose another name before copying or
 editing files. Set the following values in `run.yaml`:
 
-- Set `infile` to the absolute path of your aligned FASTA and `config_yaml`
-  to the absolute path of `run.yaml`. Use paths without spaces or shell
-  metacharacters.
+- Set `infile` to the full path of your aligned FASTA and `config_yaml`
+  to the full path of `run.yaml`. Both paths should start with `/`.
+  Avoid spaces or special characters.
 - Set `nameA` and, for two populations, `nameB` to the exact names in the
   FASTA headers. Set `nameOutgroup` to the outgroup name or `NA`.
 - Set `region` to `coding` or `noncoding`. Review the filtering thresholds,
@@ -183,8 +183,8 @@ editing files. Set the following values in `run.yaml`:
 directory named by `timeStamp`.** DILS recreates that directory when
 preprocessing starts and removes it after creating the final archive.
 
-Choose the workflow that matches the YAML file. These commands plan a light
-analysis with two CPUs and stop before execution.
+Choose the workflow that matches the YAML file. These commands check the
+settings for a light-mode analysis with two CPUs.
 
 ```bash
 # One population
@@ -197,8 +197,8 @@ micromamba run -n dils snakemake --snakefile "$repo/bin/Snakefile_2pop" \
 ```
 
 Run only the command that matches your analysis. Remove `--dry-run` when
-you are ready to start. Use at least two CPUs in light mode and eight in
-standard mode to match the workflows' R worker counts. Set `--cores` within
+you are ready to start. R uses two CPUs in light mode and eight in standard
+mode. Allow at least that many CPUs. Set `--cores` within
 the CPUs available on your computer or allocated by your cluster. The final
 `<timeStamp>.tar.gz` appears in the working directory.
 [Analysis settings and interpretation](user_manual.md)
@@ -220,8 +220,9 @@ mkdir -p "$HOME/dils-analyses"
 mkdir "$work"
 ```
 
-Extract the FASTA and prepare the supplied coding, no-outgroup light-mode
-configuration. These commands keep the example's scientific settings.
+Extract the FASTA and prepare the supplied settings for a light-mode
+analysis of coding sequences without an outgroup. The commands below
+keep the example's scientific settings.
 
 ```bash
 tar -xJf "$repo/example/mytilus_renamed.tar.xz" -C "$work"
@@ -243,7 +244,7 @@ names, paths, and scientific settings as described in section 7.
 
 Check the [official releases](https://github.com/popgenomics/DILS/releases).
 Keep your existing analyses and install a newer release in a separate
-directory and environment. Enter the official tag, including the initial
+directory and environment. Enter the version, including the initial
 `v`, when prompted:
 
 ```bash
@@ -253,7 +254,8 @@ cd "$HOME/DILS-$dils_version"
 micromamba create -n "dils-$dils_version" -f envs/dils-linux-64.explicit.txt
 ```
 
-Check the new release's instructions for its lock file and PyPy version.
+Check the new release's instructions for the file listing its software
+versions and for the PyPy version to use.
 Use the new environment name in your launch commands. Keep the software
 version, YAML, original FASTA and results archive for each analysis.
 [Reproducibility and compatibility](../RELEASE_NOTES.md#compatibility-and-reproducibility)
@@ -263,12 +265,12 @@ version, YAML, original FASTA and results archive for each analysis.
 | Problem | What to check |
 | --- | --- |
 | `micromamba: command not found` | Open a new Bash terminal or run `source "$HOME/.bashrc"`. Check that `"$HOME/.local/bin/micromamba" --version` works. |
-| Micromamba cannot find `dils` | Check `echo "$MAMBA_ROOT_PREFIX"` and `micromamba env list`. Use the same environment location and name as at installation. |
-| A dependency is missing | Run the checks in section 5. Start DILS with `micromamba run -n dils` so it uses the intended software. |
-| Download or installation fails | Check the URL, network or proxy, and available disk space. Use the lock file from the same DILS release. On a shared computer, ask the administrator about access to package repositories. |
+| Micromamba cannot find `dils` | Check `echo "$MAMBA_ROOT_PREFIX"` for the folder where Micromamba stores its software. Run `micromamba env list` to check the environment name. |
+| A required program or package is missing | Run the checks in section 5. Start DILS with `micromamba run -n dils` so it uses the intended software. |
+| Download or installation fails | Check the download address, internet connection or proxy settings, and available disk space. Use the software list from the same DILS release. On a shared computer, ask the administrator whether it can download the required packages. |
 | Streamlit opens but cannot submit | Viewing results works locally. Submission needs a configured Slurm installation. |
 | The browser cannot connect | Keep Streamlit running and open the address shown in the terminal. If port 8501 is in use, restart on another port and use that port in the address. |
-| Snakemake reports a missing input | Check the absolute FASTA and YAML paths. If no loci pass the filters, review the error and the [filtering options](user_manual.md#6-filtering-options). |
+| Snakemake reports a missing input | Check the full paths to the FASTA and YAML files. If no loci pass the filters, review the error and the [filtering options](user_manual.md#6-filtering-options). |
 
 ### PyPy is installed as `pypy3`
 
@@ -286,10 +288,11 @@ If `ln` reports that `pypy` already exists, inspect it with
 
 ### Compiling msnsam and RNAseqFGT
 
-Use this step only if the supplied executables cannot run on your Linux
-system. The paths under `bin/` are links to the executables in their
-source directories. Install the diagnostic tool and check the binaries
-before rebuilding:
+Use this step only if the supplied programs cannot run on your Linux
+computer. The compiled programs require a compatible version of glibc,
+a standard Linux library. The names under `bin/` point to the compiled
+programs in their source directories. Check the files and the libraries
+they require before compiling new copies.
 
 ```bash
 sudo apt install file

@@ -9,20 +9,23 @@ Snakemake runs all analysis steps inside that Slurm allocation.
 
 Both the web server and the compute node need access to the DILS files
 and the analysis directory at the same paths. The compute node also needs
-the DILS software environment, PyPy and the two supplied executables.
+the software required by DILS, including PyPy and the two supplied
+compiled programs.
 Provide the Slurm commands `sbatch`, `sacct` and `scontrol` on the web
-server. The release was tested on Linux x86-64 in single-node allocations.
-Public deployment, authentication, user isolation and multinode operation
-were outside that validation. [Installation guide](installation.md) ·
+server. DILS was tested on 64-bit Linux computers with Intel or AMD
+processors, using one compute node per Slurm job. Public deployment,
+authentication, isolation between users and jobs spanning multiple nodes
+were not tested. [Installation guide](installation.md) ·
 [Streamlit submission validation](development/STREAMLIT_SLURM_VALIDATION.md)
 
 ## 2. Installing DILS
 
 As the service account, follow [sections 2–5 of the installation guide](installation.md#2-installing-micromamba)
-to download the release, create the locked Micromamba environment and check
-the software. Install PyPy where the Slurm jobs can run it as `pypy`.
-Use the same locked package set for the server and the jobs. You can make
-the repository read-only to the service after preparing its settings.
+to download DILS and check the installation. Install the software
+versions required by DILS using Micromamba. Install PyPy where Slurm jobs
+can run it as `pypy`. Use the same software versions for the web server
+and the analyses. After preparing the settings, you can give the service
+account read-only access to the DILS directory.
 
 From the DILS directory, copy the example settings once and edit the copy:
 
@@ -34,10 +37,10 @@ nano streamlit/settings.yaml
 
 Set `runs_root`, `local_dev_mode`, the CPU and memory requests, and your
 retention policy. The relative paths `bin`, `bin/Snakefile_1pop` and
-`bin/Snakefile_2pop` normally stay as supplied. DILS resolves them from the
-repository. Keep `sbatch_executable: sbatch`, `sacct_executable: sacct` and
-`snakemake_executable: snakemake` unless the deployment needs a different
-executable or a launcher script. The [settings template](../streamlit/settings.example.yaml)
+`bin/Snakefile_2pop` normally stay as supplied. DILS looks for them in its
+installation directory. Keep `sbatch_executable: sbatch`,
+`sacct_executable: sacct` and `snakemake_executable: snakemake` unless your
+site uses a different command or script. The [settings template](../streamlit/settings.example.yaml)
 lists all options.
 
 <a name="8-slurm-submission-behavior"></a>
@@ -45,13 +48,13 @@ lists all options.
 ## 3. Connecting DILS to Slurm
 
 Streamlit calls `sbatch` from the analysis's `work/` directory and submits
-the Snakemake command with `--wrap`. Standard output and standard error go
-to `logs/slurm/` outside the workflow's result directory, where they remain
-available after archive creation. The service account needs permission to
+the Snakemake command with `--wrap`. The output and error logs go to
+`logs/slurm/` outside the results directory. They remain available
+after DILS creates the archive. The service account needs permission to
 submit jobs to the chosen account and partition.
 
 If site policy requires explicit account or partition options, put those
-options in a site-local launcher. For example, save this script outside
+options in a local submission script. For example, save this script outside
 the repository, replace the uppercase values with your site's names, and
 make it executable with `chmod +x`:
 
@@ -64,9 +67,9 @@ Set `sbatch_executable` to the absolute path of that script. Keep the
 arguments supplied by DILS, including its request for one task, the CPU
 and memory requests, and the log paths.
 
-If the Slurm job does not inherit the server's environment, use a
-site-local launcher for `snakemake_executable`. For an installation using
-the paths in the installation guide, a launcher can contain:
+If Slurm cannot find the software required by DILS, set
+`snakemake_executable` to a local script that starts Snakemake with the
+right software. For the paths in the installation guide, use this script.
 
 ```bash
 #!/usr/bin/env bash
@@ -77,10 +80,11 @@ exec "$HOME/.local/bin/micromamba" -r "$HOME/.local/share/dils-micromamba" \
 
 Make it executable, set `snakemake_executable` to its absolute path and
 adapt the paths if your software lives elsewhere. Confirm that the node
-can run `pypy`, `Rscript`, and the executables in `bin/`. Where shared
-filesystems take longer than five seconds to show new outputs, you can
-add Snakemake's `--latency-wait SECONDS` option in this launcher. Verify
-path and file visibility on your own cluster.
+can run `pypy`, `Rscript`, and the compiled programs in `bin/`. If newly
+created files take more than five seconds to become visible on the shared
+filesystem, add Snakemake's `--latency-wait SECONDS` option to the script.
+Check that the web server and compute node see the same files at the same
+paths.
 
 ## 4. Configuring CPU and memory resources
 
@@ -94,7 +98,7 @@ default_memory_gb: 8
 This example requests two CPUs per task and `--mem=8G` for the whole
 allocation. DILS passes the CPU count to Snakemake. Users do not set these
 values in the web interface, which uses light mode. Allow at least two
-CPUs to match the workflows' light-mode R worker count. Choose memory and
+CPUs because R uses two CPUs in light mode. Choose memory and
 time limits for your datasets and cluster policy. The example allocation
 was used for a small one-population validation and is not a general
 resource estimate.
@@ -104,7 +108,7 @@ resource estimate.
 Set `runs_root` to an absolute path outside the repository. Create that
 directory with permissions that let the service account and its Slurm
 jobs read and write there. Restrict other users' access to the data. Use
-paths without spaces or shell metacharacters.
+paths without spaces or special characters.
 
 ```yaml
 runs_root: /path/to/shared/dils_runs
@@ -114,8 +118,9 @@ notifications_enabled: false
 ```
 
 Replace the example path with a site directory visible to both the server
-and the compute node. The environment variable `DILS_RUNS_ROOT` overrides
-only `runs_root`. Check it if analyses appear in an unexpected location.
+and the compute node. If the server sets the environment variable
+`DILS_RUNS_ROOT`, DILS uses that location instead of `runs_root`. Check
+it if analyses appear in an unexpected location.
 
 For each analysis, `input/` holds the FASTA copy, `config/` holds its YAML,
 `logs/slurm/` holds the Slurm logs, and `work/` contains the final
@@ -126,7 +131,8 @@ according to local policy.
 ## 6. Starting the web server
 
 Start Streamlit from the DILS directory under the service account. If the
-reverse proxy runs on the same host, bind Streamlit to loopback:
+reverse proxy runs on the same host, use `127.0.0.1` to restrict direct
+access to Streamlit to the server itself.
 
 ```bash
 cd "$HOME/DILS-v2026.1"
@@ -137,9 +143,9 @@ micromamba run -n dils streamlit run streamlit/app.py \
 Open the configured site address in your browser. For local testing, the
 address is `http://127.0.0.1:8501`. Press **Ctrl+C** to stop a server started
 in the foreground. For a permanent service, use your site's service
-manager and specify the repository as its working directory. Make the
-Micromamba and PyPy paths available there, since a service may start
-without loading an interactive shell configuration.
+manager and set its working directory to the DILS directory. Make sure
+the service can find Micromamba and PyPy. It may start without reading
+the settings from your terminal.
 
 The repository's `.streamlit/config.toml` currently sets
 `server.maxUploadSize` to 10240 megabytes. For a site-specific value, add
@@ -167,24 +173,26 @@ or opening access to a wider group.
 
 Keep `delete_uploaded_fasta_after_completion: false` during installation
 and testing. If local policy permits automatic deletion, set it to
-`true`. With this setting, a status refresh can remove the app-managed
-FASTA copy once Slurm success and a final archive are confirmed. It
-leaves the YAML, logs and archive available. A scheduler record that
-expires before success is confirmed can prevent automatic deletion.
+`true`. With this setting, refreshing the status can remove the FASTA
+copy saved by DILS once Slurm confirms that the analysis finished
+successfully and DILS finds the final archive. The YAML, logs and
+archive remain available. If Slurm stops reporting the job before DILS
+confirms completion, the FASTA copy may remain.
 
-The app offers the archive when it can find it, even if the scheduler
-state is unknown. An available archive and a successful Slurm exit are
-separate checks. Results archives contain analysis data and settings.
+The app offers the archive when it can find it, even if the analysis
+status is unknown. Check separately whether Slurm reports that the
+analysis succeeded. Results archives contain analysis data and settings.
 Apply your site's access and retention rules to the complete run
 directory and to downloaded copies.
 
 ### Monitoring analyses
 
 Refresh the analysis status in the web interface. DILS first asks Slurm
-accounting through `sacct`. If it cannot obtain a state, DILS asks the
-controller through `scontrol`. A previously recorded terminal state can
-still be shown after the job record expires. Without accounting, jobs
-whose controller records have expired may remain unknown.
+accounting through `sacct`. If accounting provides no status, DILS asks
+the Slurm controller through `scontrol`. If DILS recorded that an
+analysis finished or failed, it can still show that information after
+Slurm stops reporting the job. Otherwise, without accounting, DILS may
+show the status as unknown.
 
 To investigate a job as the service account, use the job ID shown in
 DILS:
@@ -221,8 +229,8 @@ contents and permissions before enabling this option for users.
 3. Before opening the service to users, submit small one- and two-population
    test analyses. For each, record the job ID, compare the status shown by
    DILS with Slurm, inspect the logs, and download and open the archive.
-   If accounting is unavailable, check the controller before its record
-   expires.
+   If accounting is unavailable, check with `scontrol` while Slurm still
+   has information about the job.
 4. If you enable uploaded FASTA deletion, refresh a successful run after
    its archive appears and verify that only the managed FASTA copy is
    removed. If you enable notifications, verify that the expected local
@@ -235,11 +243,11 @@ contents and permissions before enabling this option for users.
 
 | Problem | What to check |
 | --- | --- |
-| The app cannot start | Verify the locked environment and the server's working directory. Check for an existing service on port 8501. |
+| The app cannot start | Check that the server uses the required software versions and starts from the DILS directory. Check whether another service is using port 8501. |
 | Settings are ignored | Check that `streamlit/settings.yaml` is readable and valid YAML. Check `DILS_RUNS_ROOT` if the analysis directory is unexpected. |
 | Slurm rejects a submission | Read the submission error. Check `sbatch_executable` and the service account's permission to use the chosen Slurm account and partition. |
-| The job starts but cannot run DILS | Inspect `logs/slurm/`. Check software paths and verify that the node sees the repository, FASTA, YAML and working directory at the expected paths. |
-| The status stays unknown | Check the job with `sacct` and `scontrol` as the service account. The job may have aged out of the controller's records. |
+| The job starts but cannot run DILS | Inspect `logs/slurm/`. Check that the node can find the required software, DILS installation, FASTA, YAML and working directory. |
+| The status stays unknown | Check the job with `sacct` and `scontrol` as the service account. Slurm may no longer have information about this analysis. |
 | The archive is missing or cannot be downloaded | Check the Slurm logs and the archive path and permissions under `work/`. |
 | The uploaded FASTA remains | Check the deletion setting and refresh a run with confirmed Slurm success and an available archive. Check write permission on `input/`. |
 | A large upload fails | Check both Streamlit's upload limit and the gateway or proxy's request size and timeout limits. |
