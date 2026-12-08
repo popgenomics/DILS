@@ -1,6 +1,4 @@
-# DILS 2026 maintenance release
-
-Proposed version `v2026.1`.
+# DILS v2026.1 maintenance release
 
 ## Installation and execution
 
@@ -55,8 +53,8 @@ Proposed version `v2026.1`.
   fit may yield fewer axes. When no axis can be computed, classifiers
   report that and fit the forest with the retained original predictors.
 - `nMin` counts chromosome copies. Existing sampling is independent by
-  locus and focal population, without replacement. Pairing of diploid
-  copies and a common set of individuals across loci are optional.
+  locus and focal population, without replacement. DILS does not enforce
+  diploid allele pairing or require the same individuals across loci.
 
 ## Compatibility and reproducibility
 

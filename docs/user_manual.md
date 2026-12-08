@@ -36,7 +36,7 @@ Typical workflow:
 3. Choose a 1-population or 2-population analysis.
 4. Select focal populations/species and, optionally, an outgroup.
 5. Configure filtering and prior options.
-6. Enter an email address if notifications are enabled by the server administrator.
+6. Enter an email address if the server administrator has enabled local notification files. The app does not send email.
 7. Click **Submit DILS analysis**.
 8. Refresh job status until the analysis completes.
 9. Download the final `.tar.gz` archive.
@@ -113,7 +113,7 @@ For noncoding sequences, DILS uses the entire alignment for site-level missing-d
 
 For coding sequences, DILS removes the final three bases as a precaution and truncates the remaining sequence to a multiple of three. It applies this rule even when the final triplet is a sense codon. Coding sites are then evaluated in codon context, where problematic alignments, excessive ambiguity or incompatible codon variation can make positions unsuitable.
 
-DILS draws exactly `nMin` eligible copies independently for each locus and each focal population, without replacement. When exactly `nMin` copies are eligible, all are used. Diploid allele pairs can be split, odd sample sizes are allowed, and the individuals represented can differ between loci. After sampling, site filters and `Lmin` determine final locus retention.
+DILS draws exactly `nMin` eligible copies independently for each locus and each focal population, without replacement. When exactly `nMin` copies are eligible, all are used. DILS does not enforce diploid allele pairing or require the same individuals across loci. Odd sample sizes are allowed. After sampling, site filters and `Lmin` determine final locus retention.
 
 An outgroup must have at least one eligible sequence at a locus. All eligible outgroup copies are available to build the consensus. The consensus samples a non-`N` base at each position where one is available. The preprocessors use the Python runtime's random state for sampling and consensus and expose no seed setting in the workflow configuration. Repeated runs can therefore draw different copies.
 
@@ -229,15 +229,15 @@ Cluster deployment details are documented separately in `docs/cluster_deployment
 
 ## 13. Email Notifications
 
-Email notifications are optional and configured by server administrators.
+Streamlit does not send email. If a server administrator enables notifications, the current backend writes local `.eml` files in the run's `metadata/notifications/` directory.
 
-If notifications are enabled, the **Email address** field is required before submission. Notifications may report:
+The app requires an **Email address** before submission when notifications are enabled. It uses this address as the recipient in the local file. The files can record:
 
 - successful submission;
 - successful completion;
 - failure or missing archive.
 
-Results remain downloadable from the interface. Depending on server configuration, notifications may be saved as test `.eml` files for administrator review instead of being sent as real emails.
+Refresh the run status and download available results from the interface.
 
 ## 14. Results Archive
 
@@ -285,7 +285,7 @@ A typical small test run proceeds as follows:
 5. Select the focal population/species names.
 6. Optionally select an outgroup if one is appropriate.
 7. Review filtering and prior options.
-8. Enter an email address if notifications are enabled.
+8. Enter an email address if local notification files are enabled.
 9. Submit the analysis.
 10. Refresh job status until it reaches `completed`.
 11. Download the final `.tar.gz` archive.
@@ -302,7 +302,7 @@ For routine analyses, use biologically meaningful prior bounds and filtering thr
 | Wrong population names appear | Check the second field of each FASTA header. This field defines the detected population/species name. |
 | Job fails | Refresh status and, if available, contact the server administrator with the run ID. |
 | Archive is missing | The job may have completed without producing the expected archive. Contact the server administrator with the run ID. |
-| Notification not received | Confirm the email address was entered correctly and ask whether notifications are enabled on the server. Results remain downloadable from the interface. |
+| Expected an email notification | Streamlit writes local `.eml` files when notifications are enabled. Check run status in the interface. |
 | Results viewer cannot load archive | Upload the final DILS `.tar.gz` archive, not an extracted folder or intermediate file. |
 
 For differences from earlier DILS versions, including stochastic reproducibility and when to regenerate observed and reference tables together, see the [maintenance release notes](../RELEASE_NOTES.md#compatibility-and-reproducibility).
