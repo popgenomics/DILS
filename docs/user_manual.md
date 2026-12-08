@@ -27,7 +27,7 @@ The workflow first compares demographic and genomic models, then estimates param
 
 - **Existing web instance.** Open the address provided by your institution or server administrator and select **Submit DILS analysis**. You do not need a local installation.
 - **Streamlit on your computer.** Follow the setup and startup instructions in the installation guide. You can explore results archives locally. To submit analyses through Streamlit, you need access to a Slurm installation that can run DILS. [Streamlit setup](installation.md#start-streamlit-locally)
-- **Command line.** Set your analysis options in a YAML configuration file and run the one- or two-population workflow with Snakemake. You can run directly on your computer or within a cluster allocation. [Command-line instructions](installation.md#run-snakemake-from-the-command-line)
+- **Command line.** Set your analysis options in a YAML configuration file and run the one- or two-population workflow with Snakemake. You can run DILS on your own computer or on a computing cluster. [Command-line instructions](installation.md#run-snakemake-from-the-command-line)
 
 Typical workflow:
 
@@ -103,7 +103,7 @@ Filtering controls which loci are retained for analysis.
 - `Lmin`: minimum effective length of a locus after site filtering. It counts usable nucleotide positions in noncoding regions and the estimated number of synonymous sites in coding regions.
 - `nMin`: number of chromosome copies to sample per locus in each focal population. DILS treats each FASTA sequence record as one copy. If any focal population has fewer than `nMin` eligible copies after the sequence-level missing-data filter, the locus is excluded.
 
-Both FASTA preprocessors treat gaps as `N` before eligibility and site filtering, including outgroup sequences. When all loci are excluded, preprocessing reports the relevant filters and stops.
+DILS treats gaps (`-`) as missing data (`N`), including in outgroup sequences. If no loci pass the filters, DILS stops and reports the filtering criteria.
 
 For noncoding sequences, DILS considers the whole alignment. It counts sites with one or two observed bases and no missing data among the sampled copies. If you use an outgroup, its consensus base must match one of the observed bases.
 
@@ -203,7 +203,7 @@ Key references for these statistics include Nei (1987), Nei and Li (1979), Tajim
 
 The mean and standard deviation of Tajima's D across loci for both populations are candidate statistics at every two-population hierarchical model comparison. [Predictor inventory and aggregation](development/SUMMARY_STATISTICS_AUDIT.md)
 
-RNAseqFGT applies the four-gamete test to the original FASTA as a separate recombination diagnostic. Records with the same locus are pooled across populations, and the `Species` column gives the first record's population label. These results are not used for demographic inference. The nMin convention describes ABC preprocessing. Downstream ploidy and phasing compatibility is still under review. [RNAseqFGT limits](../RELEASE_NOTES.md#validation-and-limitations)
+RNAseqFGT applies the four-gamete test to the original FASTA as a separate recombination diagnostic. Records with the same locus are pooled across populations, and the `Species` column gives the first record's population label. These results are not used for demographic inference. The recombination test does not use the sequences selected by `nMin`. The effects of ploidy and phasing on DILS results have not yet been fully evaluated. [RNAseqFGT limits](../RELEASE_NOTES.md#validation-and-limitations)
 
 ## 12. Submission, Status, and Resources
 
@@ -211,15 +211,15 @@ Refresh the status on the **Submit DILS analysis** page to see how the run is pr
 
 Common statuses:
 
-- `submitted`: the Slurm job was accepted.
-- `pending`: Slurm reports that the job is queued or configuring.
-- `running`: Slurm reports an active job.
+- `submitted`: Your analysis has been submitted successfully.
+- `pending`: Your analysis is waiting for computing resources.
+- `running`: Your analysis is running.
 - `completed`: the job completed successfully and the final archive exists.
-- `failed`: the job failed, timed out, was cancelled, or exited non-zero.
+- `failed`: The analysis failed, exceeded its time limit or was cancelled.
 - `completed_missing_archive`: Slurm completed successfully, but the expected results archive was not found.
 - `unknown`: DILS could not determine the current status of the analysis.
 
-The archive is downloadable when present, including when the scheduler state is unknown. Cluster accounting controls how long a completed state can be retrieved.
+The archive is downloadable when present, including when the scheduler state is unknown. On some clusters, the status of completed analyses is only available for a limited time.
 
 CPU and memory resources are configured by administrators, not selected by users. The uploaded FASTA may be deleted automatically after successful completion if this is enabled by the administrator.
 
@@ -251,9 +251,9 @@ Keep this archive if you want to reopen, share, or archive the analysis results.
 
 DILS uses approximate Bayesian computation with random forests (ABC-RF) to compare groups of models, then compares more specific alternatives along the selected branch. In the two-population hierarchy, for example, the branch without ongoing migration can still include ancestral migration. Read each result in the context of the alternatives compared at that step.
 
-A forest vote is one tree's classification of the observed data. The winning class receives the most votes. The posterior model probability estimates how likely the selected class is to be correct, based on classification errors in simulated data. The fraction of votes is a separate quantity. A narrow vote margin or low posterior support warrants caution. Later comparisons are conditional on the branch reached. Parameter estimates are conditional on the selected model, so their uncertainty does not include uncertainty about which model was selected.
+A forest vote is one tree's classification of the observed data. The winning class receives the most votes. The posterior model probability estimates how likely the selected class is to be correct, based on classification errors in simulated data. The fraction of votes is a separate quantity. A narrow vote margin or low posterior support warrants caution. Each subsequent comparison depends on the outcome of the previous one. Parameter estimates are conditional on the selected model, so their uncertainty does not include uncertainty about which model was selected.
 
-When ongoing heterogeneous migration is selected, the locus-specific comparison can classify loci as compatible with migration or isolation. Loci assigned to isolation are candidates for barriers to gene flow under the fitted model. The assignment alone does not establish a barrier mechanism or identify a causal variant. A uniform assignment from the isolation or homogeneous migration branch reflects the selected model rather than separate evidence for each locus.
+When ongoing heterogeneous migration is selected, the locus-specific comparison can classify loci as compatible with migration or isolation. Loci assigned to isolation are candidates for barriers to gene flow under the fitted model. The assignment alone does not establish a barrier mechanism or identify a causal variant. If the selected model assumes no ongoing migration or homogeneous migration across loci, all loci receive the same classification. This does not constitute independent evidence for each locus.
 
 ### Parameter estimates
 
