@@ -1,5 +1,5 @@
-mail_address: christelle.fraisse@ist.ac.at
-infile: /shared/mfs/data/home/croux/softwares/DILS/example/mytilus_renamed.fas
+mail_address: user@example.org
+infile: /path/to/mytilus_renamed.fas
 region: coding
 nspecies: 2
 nameA: Darling
@@ -7,7 +7,7 @@ nameB: Lighthouse
 nameOutgroup: NA
 useSFS: 1
 lightMode: TRUE
-config_yaml: /shared/mfs/data/home/croux/softwares/DILS/example/DarlingLighthouseSFS.yaml
+config_yaml: /path/to/DarlingLighthouseSFS.yaml
 timeStamp: byWQxjtdnp 
 population_growth: constant 
 modeBarrier: bimodal 

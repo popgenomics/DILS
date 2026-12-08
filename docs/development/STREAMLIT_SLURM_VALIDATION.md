@@ -3,7 +3,7 @@
 The validation used the locked DILS environment and the same 24-locus
 Darling FASTA and one-population light-mode scientific settings as D2.
 Streamlit ran on `127.0.0.1:8501`. The app was set to request two CPUs
-and 8 GiB on the host's shared partition, with uploaded FASTA retention
+and 8 GiB on an existing Slurm partition, with uploaded FASTA retention
 enabled. Run files were directed to scratch outside the source checkout.
 
 ## Browser submission
@@ -29,20 +29,12 @@ the available route once the job produces the archive. The controller
 still reported `RUNNING` at closeout. Archive creation and browser
 loading remain unverified for this run.
 
-The app queries ordinary `sacct` for job state and exit code. The host
-has accounting storage disabled. A query for the completed D2 job returned
-`Slurm accounting storage is disabled`, and the controller had aged out
-that job. The D2 validation had captured its final state before expiry.
-
-Slurm's standard `jobcomp/filetxt` plugin is enabled. Its writer records
-job state and exit code, and Slurm provides a completion-only query via
-`sacct --completion`. On this host the completion directory is private
-to the Slurm service account, so the query returned a permission error
-as the Streamlit user. At D3a, the app called ordinary `sacct`. Access
-to the file would help a caller using the completion query after a
-job ends. The controller can supply live and recently finished job
-details through `squeue` and `scontrol show job`. Durable app monitoring
-through ordinary `sacct` requires accessible Slurm accounting.
+Ordinary `sacct` could not return a job state because accounting was
+disabled in the test deployment. The controller had already expired the
+record for the completed D2 job, although its final state had been
+recorded before expiry. A completion-only query requires access to the
+site's completion records if that facility is enabled. The ordinary
+accounting query and the controller have different retention behavior.
 
 [Slurm sacct manual](https://slurm.schedmd.com/sacct.html) ·
 [Slurm configuration reference](https://slurm.schedmd.com/slurm.conf.html) ·

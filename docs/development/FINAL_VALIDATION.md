@@ -2,7 +2,7 @@
 
 Both light-mode CLI workflows **passed** with the locked Linux x86-64 `dils` environment and the production Snakefiles at `85b4243`. The integrity, content and Streamlit parser checks used the completed Slurm outputs. This is an integration check on two 24-locus fixtures. [D2 baseline](END_TO_END_VALIDATION.md)
 
-| Dataset | Slurm job | Resources on `shared` | Wrapper exit / elapsed | Inference steps | Archive |
+| Dataset | Slurm job | Resources per Slurm allocation | Wrapper exit / elapsed | Inference steps | Archive |
 | --- | ---: | --- | --- | ---: | --- |
 | Darling | 61 | 2 CPUs, 8 GiB | 0 / 255 s | 258/258 | 26 members, PASS |
 | Darling and Lighthouse | 62 | 8 CPUs, 24 GiB | 0 / 1,160 s | 183/183 | 25 members, PASS |

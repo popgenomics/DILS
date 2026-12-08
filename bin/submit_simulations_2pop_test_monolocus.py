@@ -40,7 +40,6 @@ if len(sys.argv) != 13:
 	print("\n\tsubmit_simulations_2pop_test_monolocus.py [outgroup] [nmultilocus] [iteration] [model: SI_x AM_x IM_x SC_x PSC_x PAM_x] [nameA] [nameB] [sub_dir_sim] [posterior_file] [beta or bimodal] [ joint; disjoint; randomBeta ] [bin folder] [binpath]")
 	print("\n\tex: submit_simulations_2pop_test_monolocus.py 1 1000 2 SI_1N flo mal sim_SI_1N posterior_IM_1M_2N.txt Ng4PymB1dy [beta]\n\tto simulate 1000 multilocus simulations at the second iteration, in the folder sim_SI_1N variable") 
 	sys.exit(0)
-#submit_simulations_2pop_test_monolocus.py 0 10000 1 ${best_model} txn ama locus_modelComp ${PWD}/variableBeta3roundsTxnAma/best_model_5/posterior_bestModel.txt variableBeta3roundsTxnAma beta /shared/mfs/data/home/croux/softwares/ABConline/bin variable
 outgroup = int(sys.argv[1])
 nmultilocus = int(sys.argv[2]) # 10000
 iteration = int(sys.argv[3]) # 2

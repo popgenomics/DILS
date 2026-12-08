@@ -1,4 +1,4 @@
-#!/shared/software/miniconda/envs/r-3.5.1/bin/Rscript
+#!/usr/bin/env Rscript
 
 #################################################################################################################################
 #################################################################################################################################
@@ -216,7 +216,6 @@ write.table(t(as.matrix(predicted_model_Mhomo_Mhetero$vote, ncol=1)), outfile, a
 #######################################################
 ## parameters of the best model, IM_2M_2N and SI_2N
 #nSimulations = 980000
-#source('/shared/home/croux/softwares/ABConline/2pops/get_parameters.R')
 #best_model = predicted_model$allocation
 #write(paste('\n#####\n\nparameters of the best model: ', best_model, sep=''), outfile, append=T)
 #posterior = get_posterior(nameA, nameB, nSubdir, best_model, nSimulations=nSimulations)

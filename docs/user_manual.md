@@ -44,6 +44,8 @@ Typical workflow:
 
 The YAML configuration is generated internally from the web form. Users normally do not edit it. Slurm submission is handled by the web app, and CPU/RAM resources are configured by administrators. Users do not edit Snakefiles.
 
+CLI users can use the same YAML fields and run Snakemake directly from a fresh external working directory. [CLI guide](installation.md#run-snakemake-from-the-command-line)
+
 ## 4. FASTA Input Format
 
 DILS expects one FASTA file containing all sequences for all loci, individuals, alleles, and populations/species.
@@ -88,7 +90,7 @@ Main fields:
 - `nameA`: focal population/species for one-population analyses, or first population/species for two-population analyses.
 - `nameB`: second population/species for two-population analyses.
 - `nameOutgroup`: optional outgroup; use `NA` when no outgroup is used.
-- `useSFS`: whether to use the site frequency spectrum in two-population analyses.
+- `useSFS`: set to 1 to make the joint SFS available in every two-population hierarchical model comparison and in parameter estimation, or 0 to exclude it from those stages. GOF and PCA still use SFS.
 - `lightMode`: fixed by the interface for the current workflow.
 - `population_growth`: for two-population analyses, whether population size is constant or variable.
 - `modeBarrier`: for two-population analyses, the modelling mode for heterogeneous introgression, such as beta or bimodal.
@@ -105,6 +107,8 @@ Filtering controls which loci are retained for analysis.
 - `Lmin`: minimum number of treatable sites required for a locus.
 - `nMin`: number of chromosome copies to sample per locus in each focal population. DILS treats each FASTA sequence record as one copy. If any focal population has fewer than `nMin` eligible copies after the sequence-level missing-data filter, the locus is excluded.
 
+Both FASTA preprocessors treat gaps as `N` before eligibility and site filtering, including outgroup sequences. When all loci are excluded, preprocessing reports the relevant filters and stops.
+
 For noncoding sequences, DILS uses the entire alignment for site-level missing-data and site-selection filtering. Each site is an aligned nucleotide position across the sampled chromosome copies.
 
 For coding sequences, DILS removes the final three bases as a precaution and truncates the remaining sequence to a multiple of three. It applies this rule even when the final triplet is a sense codon. Coding sites are then evaluated in codon context, where problematic alignments, excessive ambiguity or incompatible codon variation can make positions unsuitable.
@@ -118,7 +122,7 @@ An outgroup must have at least one eligible sequence at a locus. All eligible ou
 Prior options define the parameter space explored by DILS.
 
 - `mu`: mutation rate per site per generation.
-- `rho_over_theta`: ratio of recombination over mutation. DILS does not rely on haplotype-based statistics, so the exact value mainly needs to be positive and biologically plausible.
+- `rho_over_theta`: ratio of recombination over mutation. The one-population coding workflow without an outgroup multiplies the per-base mutation rate by this ratio for the recombination vector. Choose a biologically meaningful value for your analysis.
 - `N_min` / `N_max`: lower and upper bounds for effective population sizes.
 - `Tchanges_min` / `Tchanges_max`: lower and upper bounds for demographic change time in one-population analyses.
 - `Tsplit_min` / `Tsplit_max`: lower and upper bounds for split time in two-population analyses.
@@ -198,6 +202,10 @@ Under a **beta model**, variation in introgression is modelled with a Beta distr
 
 Key references for these statistics include Nei (1987), Nei and Li (1979), Tajima (1983, 1989), Watterson (1975), and Wright (1943).
 
+The interlocus mean and SD of Tajima's D for both populations are eligible at every two-population hierarchical model comparison. Model forests retain predictors with pooled variation. LDA is fitted separately on eligible predictors and may supply fewer axes when predictors are collinear. [Predictor inventory and aggregation](development/SUMMARY_STATISTICS_AUDIT.md)
+
+RNAseqFGT reports a separate diagnostic from the raw FASTA. Records with the same locus are pooled across populations, and the `Species` column gives the first record's population label. The archived table is outside the inference predictor set. The nMin convention describes ABC preprocessing. Downstream ploidy and phasing compatibility is still under review. [RNAseqFGT limits](../RELEASE_NOTES.md#validation-and-limitations)
+
 ## 12. Submission, Status, and Resources
 
 When a run is submitted, the app writes run files, generates the YAML configuration, and submits the analysis to Slurm. Users can refresh job status from the interface.
@@ -205,10 +213,15 @@ When a run is submitted, the app writes run files, generates the YAML configurat
 Common statuses:
 
 - `submitted`: the Slurm job was accepted.
-- `running`: Slurm reports a running or pending-like state.
+- `pending`: Slurm reports that the job is queued or configuring.
+- `running`: Slurm reports an active job.
 - `completed`: the job completed successfully and the final archive exists.
 - `failed`: the job failed, timed out, was cancelled, or exited non-zero.
 - `completed_missing_archive`: Slurm completed successfully, but the expected results archive was not found.
+
+- `unknown`: neither available scheduler source could confirm the state, and no terminal state was previously recorded.
+
+The archive is downloadable when present, including when the scheduler state is unknown. Cluster accounting controls how long a completed state can be retrieved.
 
 CPU and memory resources are configured by administrators, not selected by users. The uploaded FASTA may be deleted automatically after successful completion if this is enabled by the administrator.
 
@@ -291,6 +304,8 @@ For routine analyses, use biologically meaningful prior bounds and filtering thr
 | Archive is missing | The job may have completed without producing the expected archive. Contact the server administrator with the run ID. |
 | Notification not received | Confirm the email address was entered correctly and ask whether notifications are enabled on the server. Results remain downloadable from the interface. |
 | Results viewer cannot load archive | Upload the final DILS `.tar.gz` archive, not an extracted folder or intermediate file. |
+
+For differences from earlier DILS versions, including stochastic reproducibility and when to regenerate observed and reference tables together, see the [maintenance release notes](../RELEASE_NOTES.md#compatibility-and-reproducibility).
 
 ## 19. References
 

@@ -27,9 +27,9 @@
 #################################################################################################################################
 
 # Rscript webinterface/app.R host=127.0.0.9 port=8912
-datapath = '/home/croux/Documents/DILSprojects' # directory containing the uploaded fasta file, the yaml file and the whole analysis to perform 
-binpath = '/home/croux/Programmes/DILS/bin' # directory containing all of the used codes
-results_path = '/home/croux/Documents/DILS_results'
+datapath = '/path/to/dils_runs' # directory containing the uploaded fasta file, the yaml file and the whole analysis to perform
+binpath = '/path/to/DILS/bin' # directory containing all of the used codes
+results_path = '/path/to/dils_results'
 send_mail = TRUE # TRUE : send mail via mailx; FALSE : do not send mail via mailx
 
 nCPU_server = 6 # maximum number of simultaneously running jobs (140 on IFB's cluster)

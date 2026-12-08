@@ -1,7 +1,12 @@
-# uncompress the archive
-tar -xJf mytilus_renamed.tar.xz
+Historical Mytilus input and Results viewer example
 
-# run DILS
-DILS_2pop.sh DarlingLighthouseSFS.yaml
+Extract the archived FASTA into a directory outside the DILS checkout.
+Only the extracted FASTA is used as input.
+    tar -xJf /path/to/DILS/example/mytilus_renamed.tar.xz
 
-# This run will output byWQxjtdnp.tar.gz that can be directly read by the DILS's interface
+Copy DarlingLighthouseSFS.yaml to a fresh run directory and update infile
+and config_yaml to their absolute paths. Use the supported Snakemake CLI
+described in docs/installation.md. The data archive is much larger after
+extraction. For a viewer-only check, open byWQxjtdnp.tar.gz in Streamlit
+Results directly. It contains historical output, so its values can differ
+from a current run.

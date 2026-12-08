@@ -54,39 +54,26 @@ streamlit_runs/   # local default only; deployment should configure another path
 
 The deployment should use the repository as a read-only application directory where possible. Runtime files should be written to a separate shared or scratch location configured with `runs_root`.
 
-## 4. Python and command dependencies
+## 4. Runtime for the Streamlit server
 
-The Streamlit app imports and expects the Python environment to provide at least:
+Use the locked DILS Micromamba environment for the server and the wrapped
+Snakemake command. Launch Streamlit from the checkout using the command in
+the installation guide. The same setup supports viewer-only use on a
+machine without Slurm. For submission, expose the site's `sbatch` on PATH
+and make `sacct` and `scontrol` available for status refresh.
+[Installation and local startup](installation.md)
 
-- `streamlit`
-- `pandas`
-- `plotly`
-- `PyYAML`
+## 5. Runtime for Slurm jobs
 
-The execution environment also needs these command-line tools available to the Streamlit server process:
-
-- `snakemake`
-- `sbatch`
-- `sacct`
-- `scontrol` (fallback when accounting cannot provide a job state)
-
-Cluster-specific DILS dependencies must be available to the Snakemake jobs in the environment used by Slurm. The Streamlit app submits a wrapped command through `sbatch`; it does not itself load modules or activate Conda environments unless the configured executable paths do that.
-
-If your cluster uses modules or Conda, prefer wrapper scripts for `snakemake_executable`, `sbatch_executable`, or both. For example, a site wrapper can load required modules and then exec the real command.
-
-## 5. Runtime dependencies for DILS/Snakemake jobs
-
-The Slurm job environment must provide the tools required by the DILS Snakemake workflow, including:
-
-- Snakemake;
-- Python 3;
-- `pypy`, if required by legacy DILS scripts;
-- R;
-- R packages used by DILS scripts, including at least `tidyverse`, `abcrf`, `randomForest`, `ggplot2`, and `viridisLite`;
-- DILS helper scripts/binaries under `bin/`, including `msnsam` if used by the current workflow;
-- access to the same filesystem paths as the Streamlit server, especially the repository and `runs_root`.
-
-If the cluster uses modules or Conda, provide wrapper scripts for `snakemake_executable` or configure the Slurm environment so the required tools are loaded before Snakemake starts.
+The Slurm allocation runs Snakemake, Python, R, `pypy` and the two native
+helpers `bin/msnsam` and `bin/RNAseqFGT`. The external PyPy and host
+utilities must be available inside the job. The repository and the run
+directory must be visible from the node running the allocation. If the
+site does not inherit the server's environment, configure a site-local
+`snakemake_executable` wrapper that activates the locked environment,
+then executes `snakemake` with the original arguments. Keep account,
+partition, and other scheduler policy in site configuration or a
+site-local `sbatch_executable` wrapper.
 
 ## 6. Streamlit settings
 
@@ -125,7 +112,7 @@ Deployment-relevant settings:
 Example deployment settings:
 
 ```yaml
-runs_root: /shared/project/dils_streamlit_runs
+runs_root: /path/to/shared/dils_streamlit_runs
 dils_bin_dir: bin
 snakefile_1pop: bin/Snakefile_1pop
 snakefile_2pop: bin/Snakefile_2pop
@@ -209,6 +196,13 @@ snakemake \
 
 The Streamlit process must be allowed to call `sbatch`. The Slurm job must be able to read the repository, read the copied FASTA and YAML, write inside the run directory, and create the final archive.
 
+The current app submits one Slurm allocation and runs Snakemake locally
+inside it. Snakemake waits up to five seconds by default for declared
+outputs after a job exits. Set `--latency-wait SECONDS` in the
+site-local Snakemake wrapper if the deployment requires it. The release
+was validated locally and in single-node allocations. Verify file and
+path visibility independently before using a multinode site setup.
+
 ## 9. Status refresh and metadata lifecycle
 
 The app tries `sacct --parsable2 --noheader --jobs <job_id> --format=JobID,State,ExitCode` first. If accounting cannot provide a job state, it queries `scontrol --oneliner show job <job_id>` on PATH. The controller can report jobs only while it retains their records.
@@ -227,7 +221,7 @@ Main statuses:
 | `submission_failed` | Run files exist, but `sbatch` failed before queuing the job. |
 | `unknown` | No reliable scheduler state is currently available and the run has no previously recorded terminal state. |
 
-Refresh preserves previously observed terminal states when the scheduler record is unavailable. The app checks and offers the archive independently of the scheduler state. An archive alone provides no evidence of a successful Slurm exit.
+Refresh preserves previously observed terminal states when the scheduler record is unavailable. The app checks and offers the archive independently of the scheduler state. The archive and scheduler exit code are separate checks. Without accounting, jobs whose controller records have expired may remain unknown.
 
 ## 10. Uploaded FASTA cleanup
 
@@ -369,7 +363,7 @@ Run a short end-to-end deployment test:
 3. Confirm that deployment mode only shows **Submit DILS analysis**, **Results viewer**, and **Help**.
 4. Submit a small 1-pop analysis.
 5. Confirm a Slurm job ID is returned.
-6. Refresh job status until it becomes `completed`.
+6. Refresh job status and compare it with scheduler evidence. If accounting is unavailable, test while the controller still retains the record.
 7. Confirm the final `.tar.gz` archive exists.
 8. Download the archive.
 9. Open the archive in **Results viewer**.

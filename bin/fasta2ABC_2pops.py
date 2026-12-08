@@ -46,7 +46,7 @@ if len(sys.argv) != 14:
 	print("\t\targ10 =\tsize of the reference population, arbitrary fixed. i.e: Nref=100000")
 	print("\t\targ11 =\tmutation rate by bp and by generation. example: 0.00000002")
 	print("\t\targ12 =\tratio of the recombination rate over mutation. example: 1")
-	print("\t\targ13 =\tpathway to the binary files of DILS: /shared/mfs/data/home/croux/softwares/ABConline/bin")
+	print("\t\targ13 =\tpathway to the binary files of DILS: /path/to/DILS/bin")
 	if(len(sys.argv)<14):
 		sys.exit("\n\033[1;31m ERROR in fasta2ABC_2pops.py: 13 arguments are required: {0} missing\033[0m\n".format(14-len(sys.argv)))
 	if(len(sys.argv)>14):

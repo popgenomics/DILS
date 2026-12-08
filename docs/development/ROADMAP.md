@@ -29,7 +29,11 @@ D3a exercises FASTA upload, YAML generation, host Slurm submission, status refre
 
 D5a submitted fresh light-mode Slurm runs with the preserved D2 Darling and Darling/Lighthouse inputs. D5a-bis checked the completed outputs and both Results archives. Both workflows passed the integration checks. [Final validation](FINAL_VALIDATION.md)
 
-Release preparation follows final integration validation. Update installation, user and scientific documentation in English. Validate the locked environment and the CLI and Streamlit entry points on a clean installation. Review the release branch from the upstream baseline so the published history contains portable code, dependency specifications, documentation, and tests. Record the scientific regressions and known limitations in the release notes.
+D5b prepares the public release from the upstream baseline and the validated
+net maintenance changes. The release candidate includes the English
+installation, user, scientific and administrator documentation, portable
+examples, and the proposed release notes. The clean-checkout and
+publication audits precede any publication. [Release notes](../../RELEASE_NOTES.md)
 
 ## Later · Infusion parameter-estimation evaluation
 

@@ -1,11 +1,11 @@
-mail_address: user@gmail.com
-infile: /home/data/myFasta.fasta
+mail_address: user@example.org
+infile: /path/to/input.fas
 region: noncoding
 nspecies: 1
 nameA: speciesName
 nameOutgroup: NA
 lightMode: FALSE
-config_yaml: /home/analysis/example_config_1pop.yaml
+config_yaml: /path/to/config_1pop.yaml
 timeStamp: project1pop
 max_N_tolerated: 0.2
 Lmin: 150
