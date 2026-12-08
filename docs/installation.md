@@ -16,7 +16,8 @@ sudo apt install ca-certificates curl git tar bzip2 gzip xz-utils nano
 
 You can view results or run a command-line analysis on your computer without
 Slurm. Slurm is the scheduler that the web interface uses to submit analyses.
-To submit through the web interface, see the [cluster deployment guide](cluster_deployment.md).
+On a cluster, see [Running DILS from the command line](cluster_deployment.md#part-i-command-line).
+For a shared web service, see [Deploying the DILS web interface](cluster_deployment.md#part-ii-web-interface).
 
 ## 2. Installing Micromamba
 
@@ -144,7 +145,7 @@ Streamlit, press **Ctrl+C** in the terminal where you started it.
 
 Viewing archives needs no scheduler or local DILS settings. To submit an
 analysis through **Submit DILS analysis**, use a deployment connected to
-Slurm. [Cluster deployment guide](cluster_deployment.md)
+Slurm. [Web deployment guide for administrators](cluster_deployment.md#part-ii-web-interface)
 
 <a name="run-snakemake-from-the-command-line"></a>
 
@@ -152,7 +153,9 @@ Slurm. [Cluster deployment guide](cluster_deployment.md)
 
 Snakemake runs the DILS analysis steps in order. It reads your settings
 from a YAML text file. For your own data, start with the template for the
-number of populations you want to analyse.
+number of populations you want to analyse. If your cluster uses Slurm,
+follow the [cluster command-line instructions](cluster_deployment.md#part-i-command-line)
+to submit the analysis.
 
 ```bash
 repo="$HOME/DILS-v2026.1"

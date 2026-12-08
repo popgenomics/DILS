@@ -27,7 +27,7 @@ The workflow first compares demographic and genomic models, then estimates param
 
 - **Existing web instance.** Open the address provided by your institution or server administrator and select **Submit DILS analysis**. You do not need a local installation.
 - **Streamlit on your computer.** Follow the setup and startup instructions in the installation guide. You can explore results archives locally. To submit analyses through Streamlit, you need access to a Slurm installation that can run DILS. [Streamlit setup](installation.md#start-streamlit-locally)
-- **Command line.** Set your analysis options in a YAML configuration file and run the one- or two-population workflow with Snakemake. You can run DILS on your own computer or on a computing cluster. [Command-line instructions](installation.md#run-snakemake-from-the-command-line)
+- **Command line.** Set your analysis options in a YAML configuration file and run the one- or two-population workflow with Snakemake. You can run DILS on your own computer or on a computing cluster. [Command-line instructions](installation.md#run-snakemake-from-the-command-line) · [Running on a computing cluster](cluster_deployment.md#part-i-command-line)
 
 Typical workflow:
 
@@ -223,7 +223,7 @@ The archive is downloadable when present, including when the scheduler state is 
 
 CPU and memory resources are configured by administrators, not selected by users. The uploaded FASTA may be deleted automatically after successful completion if this is enabled by the administrator.
 
-Cluster deployment details are documented separately in `docs/cluster_deployment.md`.
+Administrators can find instructions for [deploying the DILS web interface](cluster_deployment.md#part-ii-web-interface).
 
 ## 13. Email Notifications
 

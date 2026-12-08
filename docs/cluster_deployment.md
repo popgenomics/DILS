@@ -1,6 +1,205 @@
-# Installing DILS on a computing cluster
+# Installing and running DILS on a computing cluster
 
-## 1. Requirements
+<a name="installing-dils-on-a-computing-cluster"></a>
+
+Researchers can install DILS in their own directory and run analyses from
+an ordinary cluster account. The web interface is optional. [Part I](#part-i-command-line)
+explains personal use. [Part II](#part-ii-web-interface) is for administrators
+who want to offer DILS as a shared web service.
+
+<a name="part-i-command-line"></a>
+
+## Part I — Running DILS from the command line
+
+### 1. Requirements for command-line use
+
+You need a cluster account and permission to submit jobs to Slurm. DILS
+runs Snakemake within one compute-node allocation. The individual steps
+of the analysis run on that node and are not submitted separately to
+other nodes. Run analyses on compute nodes. Use a login node for an
+analysis only if your cluster explicitly permits it.
+
+You can install DILS independently of other researchers. You do not need
+Streamlit, a web server or a dedicated service account. You do not need
+administrator privileges if the required software can be installed or
+accessed through your own account. The supplied software and compiled
+programs were tested on 64-bit Linux computers with Intel or AMD processors.
+Check that the compute node can read your installation and read and write
+your analysis files.
+
+### 2. Installing DILS in your personal directory
+
+Use your home directory or a personal project directory approved by your
+cluster. Check your storage quota and follow site rules for downloading
+software. The example below assumes you installed DILS and Micromamba
+in the locations given in the installation guide.
+
+1. Check that Bash, Git, `curl` and `tar` with gzip and bzip2 support are
+   available. Use the cluster's software modules if needed, or ask which
+   tools and download locations your site provides. Skip the Ubuntu
+   `sudo apt` commands when you are working under a cluster account.
+2. Follow [Installing Micromamba](installation.md#2-installing-micromamba).
+   Its commands install it in `$HOME/.local/bin` and set
+   `$HOME/.local/share/dils-micromamba` as the place to keep the installed
+   software and downloads. If you choose another location, use it in the
+   Slurm script as well.
+3. Follow [Downloading DILS](installation.md#3-downloading-dils) to place
+   the official version in `$HOME/DILS-v2026.1`. Then follow
+   [Installing the required software](installation.md#4-installing-the-required-software)
+   to create the `dils` software environment and install PyPy in your own
+   directory. DILS calls PyPy as `pypy`.
+4. Follow [Checking your installation](installation.md#5-checking-your-installation).
+   Confirm that the paths to DILS, Micromamba and PyPy will also be
+   available on a compute node. If the cluster provides any of these
+   programs through modules, load the necessary modules in the batch script.
+
+### 3. Preparing an analysis
+
+Prepare an aligned [FASTA file](user_manual.md#4-fasta-input-format) with
+population names in the headers. Use a fresh working directory in a
+location where compute nodes can read and write, such as a personal
+project or scratch directory. The following commands show a directory in
+your home folder. Change `work` if your cluster uses a different location.
+
+```bash
+repo="$HOME/DILS-v2026.1"
+work="$HOME/dils-analyses/my-analysis"
+populations=1  # Use 2 for a two-population analysis.
+mkdir -p "$(dirname "$work")"
+mkdir "$work" &&
+  cp "$repo/bin/example_config_${populations}pop.yaml" "$work/run.yaml"
+```
+
+If the working directory already exists, choose another name. Open
+`run.yaml` in your text editor and set the following values:
+
+- `infile` is the full path of the FASTA file, and `config_yaml` is the
+  full path of `run.yaml`. Both files must be accessible on the compute
+  node. Avoid spaces and special characters in these paths.
+- Set `nspecies` to 1 or 2 to match the template and workflow. Set
+  `nameA` and, for two populations, `nameB` to the names in the FASTA
+  headers. Set `nameOutgroup` to the outgroup name or `NA`.
+- Set `region` to `coding` or `noncoding`. Review the filtering thresholds,
+  rates and prior bounds in the [user manual](user_manual.md#5-analysis-configuration).
+- Use `lightMode: true` for a pilot analysis, or `lightMode: false` for
+  standard mode. Give `timeStamp` a new name using letters, digits and
+  underscores, such as `my_dils_run`.
+
+Keep the FASTA, YAML, batch script and previous results outside the
+subdirectory named by `timeStamp`. DILS recreates that subdirectory when
+preprocessing starts and removes it after creating the archive.
+
+### 4. Submitting an analysis with Slurm
+
+Save the following script as `run_dils.sh` in the working directory.
+The example requests one node, two CPUs, 8 GiB of memory and a four-hour
+time limit. These are illustrative values. Use at least two CPUs in
+light mode and eight in standard mode to match the workflows' R worker
+counts. Choose memory and time limits for your dataset and cluster
+policy. If your site requires an account or partition, add the appropriate
+`#SBATCH` lines before the shell commands.
+
+```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=dils
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=8G
+#SBATCH --time=04:00:00
+#SBATCH --output=dils-%j.out
+#SBATCH --error=dils-%j.err
+
+set -euo pipefail
+
+# Use the directory from which you submitted the job.
+cd "${SLURM_SUBMIT_DIR:?Submit this script from your analysis directory}"
+
+# Use the same software location as at installation.
+export PATH="$HOME/.local/bin:$PATH"
+export MAMBA_ROOT_PREFIX="$HOME/.local/share/dils-micromamba"
+repo="$HOME/DILS-v2026.1"
+
+# Set 1 or 2 to match nspecies in run.yaml.
+populations=1
+
+# Give Snakemake exactly the number of CPUs Slurm requested for this task.
+micromamba run -n dils snakemake \
+  --snakefile "$repo/bin/Snakefile_${populations}pop" \
+  --cores "${SLURM_CPUS_PER_TASK:?Set --cpus-per-task in the Slurm script}" \
+  --configfile "$PWD/run.yaml"
+```
+
+If you want to check the settings without running the analysis, add
+`--dry-run` to the final command before submitting the script. Remove it
+for the analysis itself. From the directory containing `run.yaml` and
+`run_dils.sh`, submit the script and note the job number printed by Slurm.
+
+```bash
+cd "$work" && sbatch run_dils.sh
+```
+
+[Slurm submission options](https://slurm.schedmd.com/sbatch.html)
+
+### 5. Monitoring your analysis
+
+Use the job number returned by `sbatch` to see whether Slurm is waiting
+for resources or running the job.
+
+```bash
+read -r -p "Slurm job number: " dils_job_id
+squeue --jobs="$dils_job_id"
+```
+
+Read `dils-<job number>.out` and `dils-<job number>.err` in the working
+directory to check progress or investigate errors. A job that disappears
+from `squeue` may have finished, failed or been cancelled. If your cluster
+provides Slurm accounting, check the outcome and elapsed time with:
+
+```bash
+sacct --jobs="$dils_job_id" --format=JobID,State,ExitCode,Elapsed
+```
+
+To cancel the analysis, check the job number and run:
+
+```bash
+scancel "$dils_job_id"
+```
+
+[Slurm queue](https://slurm.schedmd.com/squeue.html) ·
+[Slurm accounting](https://slurm.schedmd.com/sacct.html) ·
+[Cancelling a job](https://slurm.schedmd.com/scancel.html)
+
+### 6. Retrieving and exploring results
+
+After successful completion, look for `<timeStamp>.tar.gz` in the
+working directory. For example, `timeStamp: my_dils_run` produces
+`my_dils_run.tar.gz`. Keep the archive, FASTA, YAML and logs together
+for future reference.
+
+Use your site's file transfer service, or run the commands below from a
+terminal on your own computer if your cluster allows `scp`. Use the host
+your site specifies for file transfers and enter the full path to the
+archive on the cluster.
+
+```bash
+read -r -p "Cluster login (username@hostname): " dils_cluster_login
+read -r -p "Full path to the results archive on the cluster: " dils_archive
+scp "$dils_cluster_login:$dils_archive" .
+```
+
+To explore the archive on your own computer, follow [Running DILS with
+the web interface](installation.md#start-streamlit-locally) and open it
+in **Results viewer**. Viewing the archive requires no Slurm connection.
+
+<a name="part-ii-web-interface"></a>
+
+## Part II — Deploying the DILS web interface
+
+This part is for administrators setting up a shared DILS web service.
+It is separate from the personal command-line installation in Part I.
+
+### 1. Requirements
 
 Set up DILS on a host that can run Streamlit and submit jobs to an existing
 Slurm installation. Use a dedicated service account with permission to
@@ -18,7 +217,7 @@ authentication, isolation between users and jobs spanning multiple nodes
 were not tested. [Installation guide](installation.md) ·
 [Streamlit submission validation](development/STREAMLIT_SLURM_VALIDATION.md)
 
-## 2. Installing DILS
+### 2. Installing DILS
 
 As the service account, follow [sections 2–5 of the installation guide](installation.md#2-installing-micromamba)
 to download DILS and check the installation. Install the software
@@ -45,7 +244,7 @@ lists all options.
 
 <a name="8-slurm-submission-behavior"></a>
 
-## 3. Connecting DILS to Slurm
+### 3. Connecting DILS to Slurm
 
 Streamlit calls `sbatch` from the analysis's `work/` directory and submits
 the Snakemake command with `--wrap`. The output and error logs go to
@@ -86,7 +285,7 @@ filesystem, add Snakemake's `--latency-wait SECONDS` option to the script.
 Check that the web server and compute node see the same files at the same
 paths.
 
-## 4. Configuring CPU and memory resources
+### 4. Configuring CPU and memory resources
 
 Edit these keys in `streamlit/settings.yaml`:
 
@@ -103,7 +302,7 @@ time limits for your datasets and cluster policy. The example allocation
 was used for a small one-population validation and is not a general
 resource estimate.
 
-## 5. Choosing where analyses are stored
+### 5. Choosing where analyses are stored
 
 Set `runs_root` to an absolute path outside the repository. Create that
 directory with permissions that let the service account and its Slurm
@@ -128,7 +327,7 @@ For each analysis, `input/` holds the FASTA copy, `config/` holds its YAML,
 archives and logs from concurrent analyses. Set quotas and retention
 according to local policy.
 
-## 6. Starting the web server
+### 6. Starting the web server
 
 Start Streamlit from the DILS directory under the service account. If the
 reverse proxy runs on the same host, use `127.0.0.1` to restrict direct
@@ -153,7 +352,7 @@ The repository's `.streamlit/config.toml` currently sets
 request size and timeout limits at the reverse proxy or web gateway.
 Check them using representative FASTA uploads. [Streamlit configuration](https://docs.streamlit.io/develop/api-reference/configuration/config.toml)
 
-## 7. User authentication and security
+### 7. User authentication and security
 
 Set `local_dev_mode: false` for a deployment. This hides global run
 browsing and developer tools. It does not provide sign-in, user ownership
@@ -169,7 +368,7 @@ page in front of one shared DILS instance does not provide isolation
 between users. Assess that separately before accepting sensitive uploads
 or opening access to a wider group.
 
-## 8. Managing uploaded data and results
+### 8. Managing uploaded data and results
 
 Keep `delete_uploaded_fasta_after_completion: false` during installation
 and testing. If local policy permits automatic deletion, set it to
@@ -185,7 +384,7 @@ analysis succeeded. Results archives contain analysis data and settings.
 Apply your site's access and retention rules to the complete run
 directory and to downloaded copies.
 
-### Monitoring analyses
+#### Monitoring analyses
 
 Refresh the analysis status in the web interface. DILS first asks Slurm
 accounting through `sacct`. If accounting provides no status, DILS asks
@@ -207,7 +406,7 @@ If Slurm reports completion but DILS cannot find the archive, check the
 Slurm logs and confirm that the service account can read the archive in
 the analysis's `work/` directory.
 
-## 9. Email notifications
+### 9. Email notifications
 
 DILS saves notification messages locally but does not send emails. Leave
 `notifications_enabled: false` unless your site wants these files. If you
@@ -217,7 +416,7 @@ recipient in the generated messages. DILS writes the `.eml` files in
 `metadata/notifications/` under the analysis directory. Review their
 contents and permissions before enabling this option for users.
 
-## 10. Testing the installation
+### 10. Testing the installation
 
 1. As the service account, run the software checks in the
    [installation guide](installation.md#5-checking-your-installation).
@@ -239,7 +438,7 @@ contents and permissions before enabling this option for users.
    through the site address. Verify that users cannot reach the Streamlit
    port directly and check the storage policy before accepting user data.
 
-## 11. Troubleshooting
+### 11. Troubleshooting
 
 | Problem | What to check |
 | --- | --- |

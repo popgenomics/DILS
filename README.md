@@ -20,13 +20,14 @@ micromamba create -n dils -f envs/dils-linux-64.explicit.txt
 - **Command line.** Run `bin/Snakefile_1pop` or `bin/Snakefile_2pop` with a
   run YAML and an external working directory. Start with a dry run.
   [CLI instructions](docs/installation.md#run-snakemake-from-the-command-line)
+  · [Running on a computing cluster](docs/cluster_deployment.md#part-i-command-line)
   · [One-population YAML](bin/example_config_1pop.yaml)
   · [Two-population YAML](bin/example_config_2pop.yaml)
 - **Streamlit.** Start the app from the locked environment. It prepares the run
   files and submits Snakemake through an existing Slurm installation. The
   Results viewer also opens archives without Slurm.
   [Local startup](docs/installation.md#start-streamlit-locally)
-  · [Cluster deployment](docs/cluster_deployment.md)
+  · [Deploying a shared web service](docs/cluster_deployment.md#part-ii-web-interface)
   · [Settings example](streamlit/settings.example.yaml)
 
 ## Documentation
