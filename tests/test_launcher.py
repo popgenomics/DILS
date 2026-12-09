@@ -1,0 +1,206 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+
+REPO = Path(__file__).resolve().parents[1]
+PYPY = "pypy3.12-v8.1.1-linux64"
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.checkout = self.root / "DILS"
+        self.checkout.mkdir()
+        shutil.copy2(REPO / "dils", self.checkout)
+        shutil.copytree(REPO / "scripts", self.checkout / "scripts")
+        (self.checkout / "streamlit").symlink_to(REPO / "streamlit")
+        (self.checkout / "bin").symlink_to(REPO / "bin")
+        self.launcher = self.checkout / "dils"
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("SLURM_")}
+        self.runtime = self.checkout / ".dils-runtime"
+        self.config = self.root / "my analysis.yaml"
+        self.fasta = self.root / "input file.fasta"
+        self.fasta.write_text(">fixture\nACGT\n")
+        self.record = self.root / "called.json"
+        self.env["DILS_TEST_RECORD"] = str(self.record)
+        self.env["DILS_TEST_SLURM"] = str(self.root / "scheduler-called")
+        self.set_config(1)
+
+    def set_config(self, populations, **changes):
+        settings = yaml.safe_load((REPO / "bin" / f"example_config_{populations}pop.yaml").read_text())
+        settings.update(infile=str(self.fasta.relative_to(self.root)), lightMode=True, timeStamp="pilot")
+        settings.update(changes)
+        self.config.write_text(yaml.safe_dump(settings))
+
+    def provide_test_runtime(self):
+        prefix = self.runtime / "mamba" / "envs" / "dils" / "bin"
+        prefix.mkdir(parents=True)
+        for program in ("python", "python3"):
+            (prefix / program).symlink_to(sys.executable)
+        for program in ("R", "Rscript", "streamlit"):
+            (prefix / program).symlink_to("/bin/true")
+        (self.runtime / "bin").mkdir()
+        pypy = self.runtime / PYPY / "bin" / "pypy3"
+        pypy.parent.mkdir(parents=True)
+        pypy.symlink_to("/bin/true")
+        (self.runtime / "bin" / "pypy").symlink_to(pypy)
+        (self.runtime / "environment.ready").touch()
+
+        snakemake = prefix / "snakemake"
+        snakemake.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, shutil, sys, yaml\n"
+            "from pathlib import Path\n"
+            "cfg = yaml.safe_load(Path(sys.argv[sys.argv.index('--configfile') + 1]).read_text())\n"
+            "record = dict(config=cfg, args=sys.argv[1:], cwd=os.getcwd(),\n"
+            "              cpus=len(os.sched_getaffinity(0)), fasta=Path(cfg['infile']).read_text(),\n"
+            "              paths={name: shutil.which(name) for name in ('python', 'pypy', 'Rscript')},\n"
+            "              libraries=os.getenv('R_LIBS_USER'), pythonpath=os.getenv('PYTHONPATH'))\n"
+            "Path(os.environ['DILS_TEST_RECORD']).write_text(json.dumps(record))\n"
+            "assert '--profile' in sys.argv and '--workflow-profile' in sys.argv\n"
+            "if '--dry-run' not in sys.argv:\n"
+            "    Path(cfg['timeStamp']).mkdir()\n"
+            "    Path(cfg['timeStamp'], 'partial').touch()\n"
+            "print('workflow output', flush=True)\n"
+            "sys.exit(int(os.environ.get('DILS_TEST_EXIT', '0')))\n"
+        )
+        snakemake.chmod(0o755)
+        for tool in ("sbatch", "sacct", "scontrol", "srun"):
+            poison = prefix / tool
+            poison.write_text('#!/bin/sh\ntouch "$DILS_TEST_SLURM"\nexit 99\n')
+            poison.chmod(0o755)
+        return prefix
+
+    def launch(self, *args, env=None, cwd=None):
+        return subprocess.run(
+            [str(self.launcher), *args], env={**self.env, **(env or {})}, cwd=cwd or self.root,
+            capture_output=True, text=True, timeout=15,
+        )
+
+    def test_help_before_install_and_missing_runtime(self):
+        help_text = self.launch("--help")
+        self.assertEqual(help_text.returncode, 0)
+        self.assertEqual(self.launch().stdout, help_text.stdout)
+        self.assertIn("./dils web", help_text.stdout)
+        missing = self.launch(self.config.name)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("bash install.sh", missing.stderr)
+
+    def test_invalid_yaml_input_and_cpu_requests(self):
+        self.provide_test_runtime()
+        for content, message in (
+            (None, "YAML file not found"),
+            ("[", "DILS:"),
+            ("nspecies: 3\n", "Set nspecies to 1 or 2"),
+            ("nspecies: 2\n", "Missing YAML settings"),
+        ):
+            with self.subTest(message=message):
+                if content is None:
+                    self.config.unlink()
+                else:
+                    self.config.write_text(content)
+                result = self.launch(self.config.name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+        self.set_config(1, infile="missing.fasta")
+        self.assertIn("FASTA file not found", self.launch(self.config.name).stderr)
+        self.set_config(1)
+        for count in ("0", "999999"):
+            result = self.launch(self.config.name, "--cores", count)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("CPUs", result.stderr)
+        self.set_config(1, lightMode=False)
+        self.assertIn("Standard mode needs", self.launch(self.config.name, "--cores", "2").stderr)
+        self.assertFalse(self.record.exists())
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
+    def test_selects_workflow_and_resolves_paths_in_fresh_run_directory(self):
+        prefix = self.provide_test_runtime()
+        for populations in (1, 2):
+            with self.subTest(populations=populations):
+                if populations == 1:
+                    self.set_config(1)
+                else:
+                    self.set_config(2, infile=str(self.fasta))
+                original = self.config.read_bytes()
+                result = self.launch(str(self.config), "--dry-run", cwd=self.checkout, env={
+                    "PYTHONHOME": "/wrong-python",
+                    "PYTHONPATH": "/unrelated-python",
+                    "R_LIBS_USER": "/unrelated-r-library",
+                    "CONDA_PREFIX": "/unrelated-environment",
+                })
+                self.assertEqual(result.returncode, 0, result.stderr)
+                logged = json.loads(self.record.read_text())
+                self.assertIn(f"Snakefile_{populations}pop", logged["args"][1])
+                self.assertEqual(logged["cpus"], 2)
+                self.assertEqual(logged["fasta"], self.fasta.read_text())
+                self.assertEqual(logged["config"]["mu"], 1e-8 if populations == 1 else 2.763e-8)
+                self.assertEqual(logged["config"]["config_yaml"], logged["cwd"] + "/run.yaml")
+                self.assertEqual(logged["paths"]["python"], str(prefix / "python"))
+                self.assertEqual(logged["paths"]["Rscript"], str(prefix / "Rscript"))
+                self.assertEqual(logged["paths"]["pypy"], str(self.runtime / "bin" / "pypy"))
+                self.assertEqual(logged["libraries"], "NULL")
+                self.assertIsNone(logged["pythonpath"])
+                self.assertEqual(self.config.read_bytes(), original)
+                self.assertFalse(Path(logged["cwd"]).exists())
+        self.assertFalse(Path(self.env["DILS_TEST_SLURM"]).exists())
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 8, "needs at least eight CPUs")
+    def test_explicit_standard_mode_allocation_reaches_snakemake(self):
+        self.provide_test_runtime()
+        self.set_config(2, lightMode=False)
+        result = self.launch(self.config.name, "--cores", "8", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        logged = json.loads(self.record.read_text())
+        self.assertEqual(logged["cpus"], 8)
+        self.assertEqual(logged["args"][logged["args"].index("--cores") + 1], "8")
+        self.assertIs(logged["config"]["lightMode"], False)
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
+    def test_slurm_allocation_limits_cpus_without_invoking_scheduler(self):
+        self.provide_test_runtime()
+        allocation = {"SLURM_JOB_ID": "42", "SLURM_CPUS_PER_TASK": "2"}
+        result = self.launch(self.config.name, "--dry-run", "--cores", "2", env=allocation)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.record.read_text())["cpus"], 2)
+        result = self.launch(self.config.name, "--cores", "3", env=allocation)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Only 2 are available", result.stderr)
+        result = self.launch(self.config.name, env={**allocation, "SLURM_NTASKS": "2"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("one task", result.stderr)
+        self.assertFalse(Path(self.env["DILS_TEST_SLURM"]).exists())
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
+    def test_existing_results_and_failed_intermediates_are_preserved(self):
+        self.provide_test_runtime()
+        directory, archive = self.root / "pilot", self.root / "pilot.tar.gz"
+        directory.mkdir()
+        (directory / "previous").touch()
+        archive.write_text("previous archive")
+        result = self.launch(self.config.name)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((directory / "previous").is_file())
+        self.assertEqual(archive.read_text(), "previous archive")
+        self.assertFalse(self.record.exists())
+
+        self.set_config(1, timeStamp="next")
+        incomplete = self.root / "next.dils-run"
+        incomplete.symlink_to(self.root / "missing")
+        self.assertIn("Output already exists", self.launch(self.config.name).stderr)
+        incomplete.unlink()
+
+        result = self.launch(self.config.name, env={"DILS_TEST_EXIT": "7"})
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertTrue((incomplete / "next" / "partial").is_file())
+        self.assertIn("workflow output", (incomplete / "snakemake.log").read_text())
+        self.assertIn("--keep-incomplete", json.loads(self.record.read_text())["args"])
+        self.assertIn("Output already exists", self.launch(self.config.name).stderr)

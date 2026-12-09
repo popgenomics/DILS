@@ -99,7 +99,7 @@ class LocalRunTests(unittest.TestCase):
         )
 
     def test_existing_runs_refreshes_status_and_offers_download(self):
-        settings.SETTINGS_PATH.write_text("local_dev_mode: false\n")
+        settings.SETTINGS_PATH.write_text("execution_mode: local\nlocal_dev_mode: false\n")
         paths, metadata_path = self.prepare("view", gate=True)
         self.addCleanup((paths.work_dir / "continue").touch, exist_ok=True)
         run_manager.launch_local_run(self.settings, metadata_path)
@@ -142,6 +142,10 @@ class LocalRunTests(unittest.TestCase):
 
     def test_slurm_requires_explicit_selection(self):
         self.assertEqual((self.settings.execution_mode, self.settings.default_cpus), ("local", 2))
+        for legacy_config in ("local_dev_mode: false\n", "default_memory_gb: 10\n", "sbatch_executable: sbatch\n"):
+            settings.SETTINGS_PATH.write_text(legacy_config)
+            with self.assertRaisesRegex(ValueError, "execution_mode: slurm"):
+                settings.load_settings()
         settings.SETTINGS_PATH.write_text("execution_mode: slurm\n")
         configured = settings.load_settings()
         self.assertEqual((configured.execution_mode, configured.default_cpus), ("slurm", 10))

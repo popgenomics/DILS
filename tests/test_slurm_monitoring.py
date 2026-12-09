@@ -20,6 +20,7 @@ from views.new_run_preview import _render_job_status
 class SlurmMonitoringTests(unittest.TestCase):
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(settings, "SETTINGS_PATH", Path(temporary) / "settings.yaml"))
         self.settings = replace(
             load_settings(), runs_root=Path(temporary),
             delete_uploaded_fasta_after_completion=True, notifications_enabled=False,

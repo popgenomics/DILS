@@ -30,3 +30,6 @@ streamlit/settings.yaml
 
 # Legacy source material not meant for commit
 docs/_legacy/
+
+# Software installed by install.sh
+/.dils-runtime/

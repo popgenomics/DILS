@@ -83,8 +83,17 @@ def _load_yaml_overrides() -> dict[str, Any]:
 
 def load_settings() -> AppSettings:
     """Load app settings from defaults, optional YAML, and env overrides."""
+    overrides = _load_yaml_overrides()
+    if "execution_mode" not in overrides and (
+        overrides.get("local_dev_mode") is False
+        or {"sbatch_executable", "sacct_executable", "default_memory_gb"}.intersection(overrides)
+    ):
+        raise ValueError(
+            "Set execution_mode: slurm in streamlit/settings.yaml to keep submitting "
+            "jobs to your cluster, or set execution_mode: local to run on this computer."
+        )
     values = _default_settings_dict()
-    values.update(_load_yaml_overrides())
+    values.update(overrides)
 
     execution_mode = values.get("execution_mode", "local")
     if execution_mode not in ("local", "slurm"):

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (($# == 0)) || [[ $1 == --help || $1 == -h ]]; then
+    cat <<'HELP'
+DILS — Demographic Inferences with Linked Selection
+
+Install once with: bash install.sh
+
+  ./dils web                          Open the local web interface
+  ./dils my_analysis.yaml             Run an analysis from a YAML file
+  ./dils my_analysis.yaml --cores 8   Give Snakemake 8 CPUs
+  ./dils my_analysis.yaml --dry-run   Check your settings without running
+
+See docs/installation.md for details.
+HELP
+    exit 0
+fi
+
+dils_root=$(cd -P -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)
+source "$dils_root/scripts/runtime.sh"
+dils_check_path "$dils_root"
+[[ -f $dils_runtime/environment.ready ]] ||
+    dils_die "DILS software is missing or installation was interrupted. From $dils_root, run bash install.sh."
+for program in python python3 R Rscript snakemake streamlit; do
+    [[ -x $dils_prefix/bin/$program ]] || dils_die "Could not find $program. Check this installation with bash install.sh."
+done
+[[ "$dils_runtime/bin/pypy" -ef "$dils_runtime/$dils_pypy_release/bin/pypy3" && -x "$dils_runtime/bin/pypy" ]] ||
+    dils_die 'Could not find the installed PyPy. Check this installation with bash install.sh.'
+
+dils_use_runtime
+if [[ $1 == web ]]; then
+    # In a desktop terminal Streamlit can open the browser itself.
+    if [[ -t 1 && -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+        export DILS_OPEN_BROWSER=1
+    else
+        unset DILS_OPEN_BROWSER
+    fi
+fi
+exec "$dils_prefix/bin/python" "$dils_root/scripts/launch.py" "$@"
