@@ -41,16 +41,13 @@ except Exception as exc:
     st.error(f"Could not load app settings: {exc}")
     st.stop()
 
+app_modes = ["Submit DILS analysis", "Results viewer", "Help"]
+if settings.execution_mode == "local":
+    app_modes.append("Existing runs")
+elif settings.local_dev_mode:
+    app_modes.append("Existing runs (dev/admin)")
 if settings.local_dev_mode:
-    app_modes = [
-        "Submit DILS analysis",
-        "Results viewer",
-        "Help",
-        "Existing runs (dev/admin)",
-        "YAML builder (dev)",
-    ]
-else:
-    app_modes = ["Submit DILS analysis", "Results viewer", "Help"]
+    app_modes.append("YAML builder (dev)")
 
 with st.sidebar:
     st.header("Mode")
@@ -98,7 +95,7 @@ if app_mode == "Help":
     help_view.render()
     st.stop()
 
-if app_mode == "Existing runs (dev/admin)":
+if app_mode in ("Existing runs", "Existing runs (dev/admin)"):
     new_run_preview.render_existing_runs_page()
     st.stop()
 

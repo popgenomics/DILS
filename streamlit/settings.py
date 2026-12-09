@@ -34,6 +34,7 @@ class AppSettings:
     app_public_url: str
     manual_url: str
     support_contact_text: str
+    execution_mode: str = "local"
 
 
 def _default_settings_dict() -> dict[str, Any]:
@@ -46,7 +47,6 @@ def _default_settings_dict() -> dict[str, Any]:
         "sbatch_executable": "sbatch",
         "sacct_executable": "sacct",
         "snakemake_executable": "snakemake",
-        "default_cpus": 10,
         "default_memory_gb": 10,
         "run_id_prefix": "dils",
         "local_dev_mode": True,
@@ -86,6 +86,10 @@ def load_settings() -> AppSettings:
     values = _default_settings_dict()
     values.update(_load_yaml_overrides())
 
+    execution_mode = values.get("execution_mode", "local")
+    if execution_mode not in ("local", "slurm"):
+        raise ValueError("execution_mode must be local or slurm.")
+
     runs_root_env = os.environ.get("DILS_RUNS_ROOT")
     if runs_root_env:
         values["runs_root"] = runs_root_env
@@ -103,7 +107,7 @@ def load_settings() -> AppSettings:
         sbatch_executable=str(values.get("sbatch_executable", "sbatch")),
         sacct_executable=str(values.get("sacct_executable", "sacct")),
         snakemake_executable=str(values.get("snakemake_executable", "snakemake")),
-        default_cpus=int(values.get("default_cpus", 10)),
+        default_cpus=int(values.get("default_cpus", 2 if execution_mode == "local" else 10)),
         default_memory_gb=int(values.get("default_memory_gb", 10)),
         run_id_prefix=str(values.get("run_id_prefix", "dils")),
         local_dev_mode=bool(values.get("local_dev_mode", True)),
@@ -127,4 +131,5 @@ def load_settings() -> AppSettings:
                 "please contact the DILS team.",
             )
         ),
+        execution_mode=execution_mode,
     )

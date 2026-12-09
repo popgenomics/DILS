@@ -44,7 +44,7 @@ in the locations given in the installation guide.
    software and downloads. If you choose another location, use it in the
    Slurm script as well.
 3. Follow [Downloading DILS](installation.md#3-downloading-dils) to place
-   the official version in `$HOME/DILS-v2026.1`. Then follow
+   the DILS source in `$HOME/DILS`. Then follow
    [Installing the required software](installation.md#4-installing-the-required-software)
    to create the `dils` software environment and install PyPy in your own
    directory. DILS calls PyPy as `pypy`.
@@ -62,7 +62,7 @@ project or scratch directory. The following commands show a directory in
 your home folder. Change `work` if your cluster uses a different location.
 
 ```bash
-repo="$HOME/DILS-v2026.1"
+repo="$HOME/DILS"
 work="$HOME/dils-analyses/my-analysis"
 populations=1  # Use 2 for a two-population analysis.
 mkdir -p "$(dirname "$work")"
@@ -118,7 +118,7 @@ cd "${SLURM_SUBMIT_DIR:?Submit this script from your analysis directory}"
 # Use the same software location as at installation.
 export PATH="$HOME/.local/bin:$PATH"
 export MAMBA_ROOT_PREFIX="$HOME/.local/share/dils-micromamba"
-repo="$HOME/DILS-v2026.1"
+repo="$HOME/DILS"
 
 # Set 1 or 2 to match nspecies in run.yaml.
 populations=1
@@ -147,7 +147,8 @@ Use the job number returned by `sbatch` to see whether Slurm is waiting
 for resources or running the job.
 
 ```bash
-read -r -p "Slurm job number: " dils_job_id
+printf 'Slurm job number: '
+read -r dils_job_id
 squeue --jobs="$dils_job_id"
 ```
 
@@ -183,8 +184,10 @@ your site specifies for file transfers and enter the full path to the
 archive on the cluster.
 
 ```bash
-read -r -p "Cluster login (username@hostname): " dils_cluster_login
-read -r -p "Full path to the results archive on the cluster: " dils_archive
+printf 'Cluster login (username@hostname): '
+read -r dils_cluster_login
+printf 'Full path to the results archive on the cluster: '
+read -r dils_archive
 scp "$dils_cluster_login:$dils_archive" .
 ```
 
@@ -229,13 +232,14 @@ account read-only access to the DILS directory.
 From the DILS directory, copy the example settings once and edit the copy:
 
 ```bash
-cd "$HOME/DILS-v2026.1"
+cd "$HOME/DILS"
 cp -n streamlit/settings.example.yaml streamlit/settings.yaml
 nano streamlit/settings.yaml
 ```
 
-Set `runs_root`, `local_dev_mode`, the CPU and memory requests, and your
-retention policy. The relative paths `bin`, `bin/Snakefile_1pop` and
+Set `execution_mode: slurm` to submit to Slurm. Also set `runs_root`,
+`local_dev_mode`, the CPU and memory requests, and your retention policy.
+The relative paths `bin`, `bin/Snakefile_1pop` and
 `bin/Snakefile_2pop` normally stay as supplied. DILS looks for them in its
 installation directory. Keep `sbatch_executable: sbatch`,
 `sacct_executable: sacct` and `snakemake_executable: snakemake` unless your
@@ -310,6 +314,7 @@ jobs read and write there. Restrict other users' access to the data. Use
 paths without spaces or special characters.
 
 ```yaml
+execution_mode: slurm
 runs_root: /path/to/shared/dils_runs
 local_dev_mode: false
 delete_uploaded_fasta_after_completion: false
@@ -334,7 +339,7 @@ reverse proxy runs on the same host, use `127.0.0.1` to restrict direct
 access to Streamlit to the server itself.
 
 ```bash
-cd "$HOME/DILS-v2026.1"
+cd "$HOME/DILS"
 micromamba run -n dils streamlit run streamlit/app.py \
   --server.address=127.0.0.1 --server.port=8501
 ```
@@ -397,7 +402,8 @@ To investigate a job as the service account, use the job ID shown in
 DILS:
 
 ```bash
-read -r -p "Slurm job ID: " dils_job_id
+printf 'Slurm job ID: '
+read -r dils_job_id
 sacct --parsable2 --noheader --jobs "$dils_job_id" --format=JobID,State,ExitCode
 scontrol --oneliner show job "$dils_job_id"
 ```

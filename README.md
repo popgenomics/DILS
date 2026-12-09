@@ -24,8 +24,8 @@ micromamba create -n dils -f envs/dils-linux-64.explicit.txt
   · [One-population YAML](bin/example_config_1pop.yaml)
   · [Two-population YAML](bin/example_config_2pop.yaml)
 - **Streamlit.** Start the app from the locked environment. It prepares the run
-  files and submits Snakemake through an existing Slurm installation. The
-  Results viewer also opens archives without Slurm.
+  files and runs Snakemake on your computer by default. You can configure
+  Slurm for a shared web service.
   [Local startup](docs/installation.md#start-streamlit-locally)
   · [Deploying a shared web service](docs/cluster_deployment.md#part-ii-web-interface)
   · [Settings example](streamlit/settings.example.yaml)

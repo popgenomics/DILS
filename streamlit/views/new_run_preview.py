@@ -1,8 +1,7 @@
-"""Preview app-managed DILS run preparation without writing files."""
+"""Prepare and monitor analyses submitted through Streamlit."""
 
 from __future__ import annotations
 
-import shlex
 from pathlib import Path
 from typing import Any
 
@@ -11,23 +10,28 @@ import streamlit as st
 from config_yaml import load_canonical_defaults, serialize_yaml
 from fasta_headers import FastaHeaderSummary, parse_fasta_headers
 from run_manager import (
+    LocalRunBusy,
     RunCreationError,
     RunLaunchError,
     RunPaths,
     RunSummary,
-    build_slurm_launch_plan,
     create_run_files,
     generate_run_id,
+    launch_local_run,
     launch_slurm_run,
     list_existing_runs,
     load_run_metadata,
+    local_cpus,
     mark_submission_failed,
     plan_run_paths,
+    refresh_local_status,
     refresh_slurm_status,
 )
 from settings import load_settings
+from views.inputs import mutation_rate_input
 
 _RUN_ID_KEY = "new_run_preview_run_id"
+_ACTIVE_SLURM_STATUSES = {"submitted", "pending", "running"}
 _FASTA_CACHE_KEY = "new_run_preview_fasta_header_summary_cache"
 _CREATED_RUN_KEY = "new_run_preview_created_run"
 _DIRECT_DOWNLOAD_LIMIT_BYTES = 100 * 1024 * 1024
@@ -186,19 +190,21 @@ def _render_job_status(metadata: dict[str, Any], show_details: bool) -> None:
             f"Slurm state: `{metadata.get('slurm_state') or 'unknown'}` · "
             f"Exit code: `{metadata.get('slurm_exit_code') or 'unknown'}`"
         )
+    if metadata.get("local_exit_code") is not None:
+        st.write(f"Exit code: `{metadata['local_exit_code']}`")
     if metadata.get("status_checked_at"):
         st.caption(f"Last checked: `{metadata['status_checked_at']}`")
     if metadata.get("status_warning"):
         st.warning(str(metadata["status_warning"]))
     if status == "submission_failed" and metadata.get("submission_error"):
-        st.error("Submission failed before the analysis was queued.")
+        st.error("The analysis could not be started.")
         if show_details:
             st.code(str(metadata["submission_error"]), language=None)
 
     stdout_log = metadata.get("stdout_log_resolved") or metadata.get("stdout_log")
     stderr_log = metadata.get("stderr_log_resolved") or metadata.get("stderr_log")
     if show_details and (stdout_log or stderr_log):
-        st.markdown("**Slurm logs**")
+        st.markdown("**Analysis logs**")
         if stdout_log:
             st.code(str(stdout_log), language=None)
         if stderr_log:
@@ -207,10 +213,22 @@ def _render_job_status(metadata: dict[str, Any], show_details: bool) -> None:
     if metadata.get("final_archive_exists"):
         _render_results_download(metadata, show_details=show_details)
     elif status == "completed_missing_archive":
-        st.warning("Slurm completed successfully, but the expected final archive was not found.")
+        st.warning("The analysis finished successfully. The expected final archive is missing.")
 
     if status == "failed" and stderr_log and show_details:
-        st.error("Run failed. Check the Slurm stderr log shown above.")
+        st.error("Analysis failed. Check the error log shown above.")
+
+
+@st.fragment(run_every=15)
+def _monitor_slurm_run(settings, metadata_path: Path, show_details: bool) -> None:
+    try:
+        metadata = refresh_slurm_status(settings, metadata_path)
+    except Exception as exc:
+        st.error(f"Could not refresh Slurm job status: {exc}")
+        return
+    if metadata["status"] not in _ACTIVE_SLURM_STATUSES:
+        st.rerun()
+    _render_job_status(metadata, show_details=show_details)
 
 
 def _render_slurm_status_panel(
@@ -234,75 +252,52 @@ def _render_slurm_status_panel(
             if not metadata.get("status_warning"):
                 st.success("Job status refreshed.")
 
+    if metadata.get("status") in _ACTIVE_SLURM_STATUSES:
+        _monitor_slurm_run(settings, metadata_path, show_details)
+    else:
+        _render_job_status(metadata, show_details=show_details)
+
+
+@st.fragment(run_every=5)
+def _monitor_local_run(settings, metadata_path: Path, show_details: bool) -> None:
+    metadata = refresh_local_status(settings, metadata_path)
+    if metadata["status"] != "running":
+        st.rerun()
     _render_job_status(metadata, show_details=show_details)
 
 
-def _render_slurm_launch(settings, created_run: dict[str, str]) -> None:
-    st.subheader("Launch with Slurm")
-
-    metadata_path = Path(created_run["metadata_path"])
-    try:
-        metadata = load_run_metadata(metadata_path)
-    except RunLaunchError as exc:
-        st.error(str(exc))
-        return
-
-    if metadata.get("status") != "created" or metadata.get("snakemake_launched"):
-        _render_slurm_status_panel(
-            settings,
-            metadata_path,
-            metadata,
-            key_suffix=f"created_{metadata.get('run_id', 'run')}",
-            show_details=settings.local_dev_mode,
-        )
-        return
-
-    try:
-        plan = build_slurm_launch_plan(
-            settings=settings,
-            metadata_path=metadata_path,
-        )
-    except RunLaunchError as exc:
-        st.error(str(exc))
-        return
-
-    st.markdown(
-        f"**Resources:** {int(settings.default_cpus)} CPU, "
-        f"{int(settings.default_memory_gb)} GB RAM"
-    )
-    st.markdown("**Command preview**")
-    st.code(shlex.join(plan.sbatch_command), language="bash")
-    st.caption(f"Launch working directory: `{plan.paths.work_dir}`")
-
-    if st.button("Submit Slurm job", width="stretch"):
-        try:
-            result = launch_slurm_run(
-                settings=settings,
-                metadata_path=metadata_path,
-            )
-        except RunLaunchError as exc:
-            st.error(str(exc))
-        except Exception as exc:
-            st.error(f"Could not submit Slurm job: {exc}")
+def _render_run_status_panel(
+    settings,
+    metadata_path: Path,
+    metadata: dict[str, Any],
+    key_suffix: str,
+    show_details: bool,
+) -> None:
+    if metadata.get("execution_mode") == "local":
+        st.subheader("Local analysis status")
+        metadata = refresh_local_status(settings, metadata_path)
+        if metadata["status"] == "running":
+            _monitor_local_run(settings, metadata_path, show_details)
         else:
-            if result.slurm_job_id:
-                st.success(f"Slurm job submitted: `{result.slurm_job_id}`")
-            else:
-                st.success("Slurm job submitted.")
-            refreshed_metadata = load_run_metadata(metadata_path)
-            _render_slurm_status_panel(
-                settings,
-                metadata_path,
-                refreshed_metadata,
-                key_suffix=f"created_{refreshed_metadata.get('run_id', 'run')}",
-                show_details=settings.local_dev_mode,
-            )
+            if (
+                settings.execution_mode == "local"
+                and metadata["status"] == "created"
+                and st.button("Start local analysis", key=f"start_{key_suffix}")
+            ):
+                if _launch_analysis(settings, metadata_path):
+                    st.rerun()
+            _render_job_status(metadata, show_details=show_details)
+    elif metadata.get("slurm_job_id"):
+        _render_slurm_status_panel(settings, metadata_path, metadata, key_suffix, show_details)
+    else:
+        _render_job_status(metadata, show_details=show_details)
 
 
 def _summary_table(summaries: list[RunSummary]) -> list[dict[str, Any]]:
     return [
         {
             "run_id": item.run_id,
+            "execution": item.execution_mode,
             "status": item.status,
             "nspecies": item.nspecies,
             "nameA": item.nameA,
@@ -321,28 +316,23 @@ def _summary_table(summaries: list[RunSummary]) -> list[dict[str, Any]]:
 def _render_existing_runs(settings, *, in_expander: bool = True) -> None:
     container = st.expander("Existing runs", expanded=False) if in_expander else st.container()
     with container:
-        if not settings.local_dev_mode:
+        if settings.execution_mode == "slurm" and not settings.local_dev_mode:
             st.info(
                 "Existing-run browsing is disabled in deployment mode until "
                 "authenticated run ownership is implemented."
             )
             return
 
-        st.caption(
-            "Local dev/admin only. This lists run metadata under the configured runs_root."
-        )
         summaries = list_existing_runs(settings)
+        if not settings.local_dev_mode:
+            summaries = [item for item in summaries if item.execution_mode == "local"]
         if not summaries:
             st.info("No existing app-managed runs found.")
             return
 
         st.dataframe(_summary_table(summaries), width="stretch", hide_index=True)
-        labels = [
-            f"{item.run_id} · {item.status} · job {item.slurm_job_id or 'none'}"
-            for item in summaries
-        ]
-        selected_label = st.selectbox("Select existing run", labels)
-        selected = summaries[labels.index(selected_label)]
+        by_id = {item.run_id: item for item in summaries}
+        selected = by_id[st.selectbox("Select existing run", list(by_id))]
 
         try:
             metadata = load_run_metadata(selected.metadata_path)
@@ -350,18 +340,13 @@ def _render_existing_runs(settings, *, in_expander: bool = True) -> None:
             st.error(str(exc))
             return
 
-        st.markdown("**Metadata path**")
-        st.code(str(selected.metadata_path), language=None)
-        if metadata.get("slurm_job_id"):
-            _render_slurm_status_panel(
-                settings,
-                selected.metadata_path,
-                metadata,
-                key_suffix=f"existing_{selected.run_id}",
-                show_details=True,
-            )
-        else:
-            _render_job_status(metadata, show_details=True)
+        if settings.local_dev_mode:
+            st.markdown("**Metadata path**")
+            st.code(str(selected.metadata_path), language=None)
+        _render_run_status_panel(
+            settings, selected.metadata_path, metadata,
+            key_suffix=f"existing_{selected.run_id}", show_details=settings.local_dev_mode,
+        )
 
 
 def render_existing_runs_page() -> None:
@@ -385,7 +370,7 @@ def _submit_analysis(
             paths=paths,
             uploaded_file=uploaded_file,
             yaml_text=yaml_text,
-            metadata=metadata,
+            metadata={**metadata, "execution_mode": settings.execution_mode},
         )
     except RunCreationError as exc:
         st.error(str(exc))
@@ -402,40 +387,39 @@ def _submit_analysis(
     }
     st.session_state[_CREATED_RUN_KEY] = created_run
 
+    _launch_analysis(settings, created.metadata_path)
+    return created_run
+
+
+def _launch_analysis(settings, metadata_path: Path) -> bool:
+    local = settings.execution_mode == "local"
+    job_id = None
     try:
-        result = launch_slurm_run(
-            settings=settings,
-            metadata_path=created.metadata_path,
-        )
-    except RunLaunchError as exc:
-        mark_submission_failed(
-            created.metadata_path,
-            str(exc),
-            int(settings.default_cpus),
-            int(settings.default_memory_gb),
-        )
-        st.error("Run files were created, but Slurm submission failed.")
-        if settings.local_dev_mode:
-            st.code(str(exc), language=None)
-        return created_run
+        if local:
+            launch_local_run(settings, metadata_path)
+        else:
+            job_id = launch_slurm_run(settings, metadata_path).slurm_job_id
+    except LocalRunBusy as exc:
+        st.warning(str(exc))
+        return False
     except Exception as exc:
         mark_submission_failed(
-            created.metadata_path,
-            str(exc),
-            int(settings.default_cpus),
-            int(settings.default_memory_gb),
+            metadata_path, str(exc),
+            local_cpus(settings) if local else settings.default_cpus,
+            None if local else settings.default_memory_gb,
         )
-        st.error("Run files were created, but Slurm submission failed.")
+        st.error("Run files were saved. The analysis could not be started.")
         if settings.local_dev_mode:
             st.code(str(exc), language=None)
-        return created_run
+        return False
 
-    if result.slurm_job_id:
-        st.success(f"DILS analysis submitted. Slurm job ID: `{result.slurm_job_id}`")
+    if job_id:
+        st.success(f"DILS analysis submitted. Slurm job ID: `{job_id}`")
+    elif local:
+        st.success("DILS analysis started locally.")
     else:
         st.success("DILS analysis submitted.")
-    st.info("Results will be available after the Slurm job completes.")
-    return created_run
+    return True
 
 
 def _build_values(
@@ -507,6 +491,11 @@ def render() -> None:
     if created_current_run:
         with st.container(border=True):
             st.success("DILS analysis has already been prepared for this run.")
+            if settings.execution_mode == "local" and not settings.local_dev_mode:
+                if st.button("New analysis"):
+                    st.session_state[_RUN_ID_KEY] = generate_run_id(settings.run_id_prefix)
+                    st.session_state.pop(_CREATED_RUN_KEY, None)
+                    st.rerun()
             if settings.local_dev_mode:
                 st.warning(
                     "Generate a new run ID before changing options for another run."
@@ -518,7 +507,7 @@ def render() -> None:
             except RunLaunchError as exc:
                 st.error(str(exc))
             else:
-                _render_slurm_status_panel(
+                _render_run_status_panel(
                     settings,
                     metadata_path,
                     metadata,
@@ -656,7 +645,7 @@ def render() -> None:
         with st.expander("Priors", expanded=False):
             c1, c2, c3 = st.columns(3)
             with c1:
-                mu = st.number_input("mu", value=_as_float(defaults.get("mu"), 1e-8))
+                mu = mutation_rate_input(_as_float(defaults.get("mu"), 1e-8))
                 n_min = st.number_input("N_min", value=_as_int(defaults.get("N_min"), 0))
             with c2:
                 rho_over_theta = st.number_input(
@@ -712,6 +701,9 @@ def render() -> None:
         st.warning("Fix nameA/nameB before generating the final YAML preview.")
         return
 
+    if mu is None:
+        return
+
     selected = {
         "mail_address": email_address,
         "region": region,
@@ -760,10 +752,10 @@ def render() -> None:
 
     with st.container(border=True):
         st.subheader("Submit and status")
-        st.markdown(
-            f"**Resources:** {int(settings.default_cpus)} CPU, "
-            f"{int(settings.default_memory_gb)} GB RAM"
-        )
+        if settings.execution_mode == "local":
+            st.markdown(f"**Run locally:** up to {local_cpus(settings)} CPUs. One analysis at a time.")
+        else:
+            st.markdown(f"**Slurm resources:** {settings.default_cpus} CPUs, {settings.default_memory_gb} GB RAM")
 
         if st.button(
             "Submit DILS analysis",
@@ -790,7 +782,7 @@ def render() -> None:
                         if refreshed_metadata.get("sbatch_command"):
                             st.markdown("**Command preview**")
                             st.code(str(refreshed_metadata["sbatch_command"]), language="bash")
-                    _render_slurm_status_panel(
+                    _render_run_status_panel(
                         settings,
                         metadata_path,
                         refreshed_metadata,

@@ -1,4 +1,5 @@
 from dataclasses import replace
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -6,8 +7,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "streamlit"))
+from streamlit.testing.v1 import AppTest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "streamlit"))
 import run_manager
+import settings
 from settings import load_settings
 from views.new_run_preview import _render_job_status
 
@@ -81,6 +86,23 @@ class SlurmMonitoringTests(unittest.TestCase):
             subprocess.CompletedProcess([], 0, "JobId=59 JobState=PENDING ExitCode=0:0", ""),
         )
         self.assertEqual(result["status"], "pending")
+
+    def test_existing_slurm_run_refreshes_and_displays_final_results(self):
+        config = self.settings.runs_root / "settings.yaml"
+        config.write_text("execution_mode: slurm\n")
+        self.paths.expected_archive_path.touch()
+        completed = subprocess.CompletedProcess([], 0, "59|COMPLETED|0:0\n", "")
+        with (
+            patch.object(settings, "SETTINGS_PATH", config),
+            patch.dict(os.environ, {"DILS_RUNS_ROOT": str(self.settings.runs_root)}),
+            patch.object(run_manager.subprocess, "run", return_value=completed) as scheduler,
+        ):
+            app = AppTest.from_file(str(REPO / "streamlit" / "app.py")).run()
+            app.sidebar.radio[0].set_value("Existing runs (dev/admin)").run()
+        self.assertFalse(app.exception)
+        scheduler.assert_called_once()
+        self.assertIn("**Current status:** `completed`", [item.value for item in app.markdown])
+        self.assertEqual(len(app.get("download_button")), 1)
 
     def test_expired_active_record_becomes_unknown_but_archive_is_downloadable(self):
         run_manager.update_run_metadata(self.metadata_path, {

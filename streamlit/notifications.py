@@ -77,12 +77,16 @@ def _failed_subject(run_id: str, status: str) -> str:
 
 
 def _submitted_body(settings: Any, metadata: dict[str, Any], run_id: str) -> str:
+    execution = (
+        "Execution: local\n" if metadata.get("execution_mode") == "local"
+        else f"Slurm job id: {metadata.get('slurm_job_id') or 'not recorded'}\n"
+    )
     return (
         "Dear user,\n\n"
         f"Your DILS analysis {run_id} has been submitted.\n\n"
         f"run_id: {run_id}\n"
         f"submitted_at: {metadata.get('submitted_at') or 'not recorded'}\n"
-        f"Slurm job id: {metadata.get('slurm_job_id') or 'not recorded'}\n"
+        f"{execution}"
         f"analysis type: {metadata.get('analysis_type') or 'not recorded'}\n"
         f"selected populations: {_selected_populations(metadata)}\n\n"
         f"{_footer(settings)}\n"
@@ -129,10 +133,12 @@ def _failed_body(settings: Any, metadata: dict[str, Any], run_id: str) -> str:
         lines.append(f"Slurm state: {metadata['slurm_state']}")
     if metadata.get("slurm_exit_code"):
         lines.append(f"Slurm exit code: {metadata['slurm_exit_code']}")
+    if metadata.get("local_exit_code") is not None:
+        lines.append(f"Local exit code: {metadata['local_exit_code']}")
     if bool(getattr(settings, "local_dev_mode", False)):
         if metadata.get("stderr_log_resolved") or metadata.get("stderr_log"):
             lines.append(
-                f"Slurm stderr log: {metadata.get('stderr_log_resolved') or metadata.get('stderr_log')}"
+                f"Error log: {metadata.get('stderr_log_resolved') or metadata.get('stderr_log')}"
             )
         if metadata.get("submission_error"):
             lines.extend(["", "Submission error:", str(metadata["submission_error"])])
@@ -140,7 +146,7 @@ def _failed_body(settings: Any, metadata: dict[str, Any], run_id: str) -> str:
         lines.extend(
             [
                 "",
-                "Slurm reported successful completion, but the expected results archive was not found.",
+                "The analysis finished successfully. The expected results archive is missing.",
             ]
         )
     lines.extend(["", _footer(settings), ""])

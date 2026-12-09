@@ -1,21 +1,27 @@
-"""Pure helpers for future app-managed DILS runs."""
+"""Prepare, launch and inspect app-managed DILS runs."""
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import re
 import secrets
 import shlex
 import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Thread
 from typing import Any, BinaryIO
 
 from notifications import write_lifecycle_notification
 from settings import AppSettings, load_settings
 
 _SAFE_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]+")
+_LOCAL_ACCOUNT_LOCK = Path("/tmp") / f"dils-local-{os.getuid()}.lock"
 
 
 @dataclass(frozen=True)
@@ -53,6 +59,7 @@ class RunSummary:
     created_at: str | None
     submitted_at: str | None
     status_checked_at: str | None
+    execution_mode: str
     slurm_job_id: str | None
     final_archive_exists: bool
     metadata_path: Path
@@ -91,7 +98,11 @@ class RunCreationError(RuntimeError):
 
 
 class RunLaunchError(RuntimeError):
-    """Raised when Slurm launch would be unsafe or fails."""
+    """Raised when launching or inspecting a run fails."""
+
+
+class LocalRunBusy(RunLaunchError):
+    """Another local analysis holds the account's execution lock."""
 
 
 def _sanitize_token(value: str, default: str) -> str:
@@ -228,11 +239,17 @@ def load_run_metadata(metadata_path: Path) -> dict[str, Any]:
 
 
 def write_run_metadata(metadata_path: Path, metadata: dict[str, Any]) -> None:
-    """Write metadata through the controlled run-manager path."""
-    metadata_path.write_text(
-        json.dumps(metadata, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    """Replace the metadata in one operation so readers see a complete record."""
+    data = json.dumps(metadata, indent=2, sort_keys=True) + "\n"
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=metadata_path.parent,
+                            delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(data)
+            handle.close()
+            temporary.replace(metadata_path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def update_run_metadata(metadata_path: Path, updates: dict[str, Any]) -> dict[str, Any]:
@@ -273,9 +290,9 @@ def mark_submission_failed(
     metadata_path: Path,
     error: str,
     cpus: int,
-    memory_gb: int,
+    memory_gb: int | None,
 ) -> dict[str, Any]:
-    """Mark a created run whose files exist but Slurm submission failed."""
+    """Mark a created run whose files exist but submission failed."""
     updated_metadata = update_run_metadata(
         metadata_path,
         {
@@ -285,7 +302,7 @@ def mark_submission_failed(
             "submission_error": error,
             "cpus": cpus,
             "memory_gb": memory_gb,
-            "slurm_memory": f"{memory_gb}G",
+            **({"slurm_memory": f"{memory_gb}G"} if memory_gb is not None else {}),
         },
     )
     try:
@@ -325,6 +342,7 @@ def _summary_from_metadata(metadata_path: Path, metadata: dict[str, Any]) -> Run
             if metadata.get("status_checked_at")
             else None
         ),
+        execution_mode=str(metadata.get("execution_mode", "slurm")),
         slurm_job_id=(
             str(metadata["slurm_job_id"]) if metadata.get("slurm_job_id") else None
         ),
@@ -347,8 +365,10 @@ def list_existing_runs(settings: AppSettings) -> list[RunSummary]:
             continue
         try:
             metadata = load_run_metadata(metadata_path)
+            if metadata.get("execution_mode") == "local":
+                metadata = refresh_local_status(settings, metadata_path)
             summaries.append(_summary_from_metadata(metadata_path, metadata))
-        except RunLaunchError:
+        except (RunLaunchError, RunCreationError):
             continue
 
     return sorted(
@@ -415,7 +435,7 @@ def build_snakemake_command(
     config_yaml_path: Path,
     cpus: int,
 ) -> list[str]:
-    """Build the Snakemake argv launched inside the Slurm allocation."""
+    """Build the Snakemake command shared by local and Slurm runs."""
     if cpus < 1:
         raise RunLaunchError(f"cpus must be at least 1, got {cpus}")
 
@@ -429,6 +449,102 @@ def build_snakemake_command(
         "--configfile",
         str(config_yaml_path.resolve()),
     ]
+
+
+def local_cpus(settings: AppSettings) -> int:
+    return min(settings.default_cpus, len(os.sched_getaffinity(0)))
+
+
+def launch_local_run(settings: AppSettings, metadata_path: Path) -> None:
+    """Start a detached worker while holding one lock per account and host."""
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+    with os.fdopen(os.open(_LOCAL_ACCOUNT_LOCK, flags, 0o600), "r+b") as account_lock:
+        try:
+            fcntl.flock(account_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise LocalRunBusy("Another local analysis is running. Try again when it finishes.") from exc
+
+        metadata = load_run_metadata(metadata_path)
+        if metadata.get("status") != "created" or metadata.get("snakemake_launched"):
+            raise LocalRunBusy("This analysis has already been submitted.")
+        paths = reconstruct_run_paths(settings, metadata=metadata)
+        if metadata_path.resolve() != _metadata_path(paths).resolve():
+            raise RunLaunchError("Run metadata is outside the planned directory.")
+        for path, parent, label in (
+            (paths.uploaded_fasta_path, paths.input_dir, "uploaded FASTA"),
+            (paths.config_yaml_path, paths.config_dir, "YAML config"),
+            (paths.work_dir, paths.run_dir, "work directory"),
+            (paths.expected_archive_path, paths.work_dir, "final archive"),
+        ):
+            _ensure_within(path, parent, label)
+        _require_file(paths.uploaded_fasta_path, "FASTA input")
+        _require_file(paths.config_yaml_path, "YAML config")
+        _require_dir(paths.work_dir, "work directory")
+        snakefile = select_snakefile(settings, metadata.get("nspecies"))
+        _require_file(snakefile, "Snakefile")
+        cpus = local_cpus(settings)
+        command = build_snakemake_command(settings, snakefile, paths.config_yaml_path, cpus)
+        stdout_log = paths.snakemake_logs_dir / "local.out"
+        stderr_log = paths.snakemake_logs_dir / "local.err"
+        run_lock_path = paths.metadata_dir / "local.lock"
+        with run_lock_path.open("ab") as run_lock, stdout_log.open("ab") as stdout, stderr_log.open("ab") as stderr:
+            try:
+                fcntl.flock(run_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise LocalRunBusy("This local analysis is already running.") from exc
+            metadata = load_run_metadata(metadata_path)
+            if metadata.get("status") != "created" or metadata.get("snakemake_launched"):
+                raise LocalRunBusy("This analysis has already been submitted.")
+            update_run_metadata(metadata_path, {
+                "execution_mode": "local",
+                "status": "running",
+                "snakemake_launched": True,
+                "submitted_at": datetime.now(timezone.utc).isoformat(),
+                "snakemake_command": shlex.join(command),
+                "stdout_log": str(stdout_log),
+                "stderr_log": str(stderr_log),
+                "cpus": cpus,
+            })
+            # The worker and Snakemake keep both locks if Streamlit stops.
+            descriptors = (account_lock.fileno(), run_lock.fileno())
+            try:
+                process = subprocess.Popen(
+                    [sys.executable, str(Path(__file__).with_name("local_runner.py")),
+                     str(metadata_path.resolve()), *(str(fd) for fd in descriptors), *command],
+                    cwd=paths.work_dir, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+                    start_new_session=True, pass_fds=descriptors,
+                )
+            except OSError as exc:
+                write_run_metadata(metadata_path, metadata)
+                raise RunLaunchError(f"Could not start the local analysis: {exc}") from exc
+    Thread(target=process.wait, daemon=True).start()
+
+
+def refresh_local_status(settings: AppSettings, metadata_path: Path) -> dict[str, Any]:
+    """Read the recorded result or detect a run that lost its worker."""
+    metadata = load_run_metadata(metadata_path)
+    if metadata.get("status") == "running":
+        try:
+            with metadata_path.with_name("local.lock").open("rb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return metadata
+        except FileNotFoundError:
+            pass
+        # A worker may have finished while this refresh was starting.
+        metadata = load_run_metadata(metadata_path)
+        if metadata.get("status") == "running":
+            metadata["status"] = "unknown"
+            metadata["status_warning"] = "The local analysis stopped without recording its exit status."
+    paths = reconstruct_run_paths(settings, metadata=metadata)
+    _ensure_within(paths.expected_archive_path, paths.run_dir, "final archive")
+    archive = paths.expected_archive_path
+    available = archive.is_file()
+    metadata["final_archive_exists"] = available
+    metadata["final_archive_path"] = str(archive) if available else None
+    if not available and metadata["status"] == "completed":
+        metadata["status"] = "completed_missing_archive"
+    return metadata
 
 
 def build_sbatch_command(
@@ -617,6 +733,7 @@ def launch_slurm_run(
         plan.metadata_path,
         {
             "status": "submitted",
+            "execution_mode": "slurm",
             "snakemake_launched": True,
             "slurm_job_id": slurm_job_id,
             "submitted_at": datetime.now(timezone.utc).isoformat(),

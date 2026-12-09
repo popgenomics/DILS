@@ -10,6 +10,7 @@ import yaml
 
 from fasta_headers import FastaHeaderSummary, parse_fasta_headers
 from settings import load_settings
+from views.inputs import mutation_rate_input
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_1POP = REPO_ROOT / "bin" / "example_config_1pop.yaml"
@@ -405,7 +406,7 @@ def render() -> None:
     with st.expander("Priors", expanded=False):
         c1, c2 = st.columns(2)
         with c1:
-            mu = st.number_input("mu", value=_as_float(defaults.get("mu"), 1e-8))
+            mu = mutation_rate_input(_as_float(defaults.get("mu"), 1e-8))
             n_min = st.number_input("N_min", value=_as_int(defaults.get("N_min"), 0))
         with c2:
             rho_over_theta = st.number_input(
@@ -449,6 +450,8 @@ def render() -> None:
                     value=_as_int(defaults.get("M_max"), 40),
                 )
 
+    if mu is None:
+        return
     time_stamp = _clean_timestamp(time_stamp_raw)
     config_yaml = str(_resolve_run_directory(run_directory) / f"{time_stamp}.yaml")
     values: dict[str, Any] = {

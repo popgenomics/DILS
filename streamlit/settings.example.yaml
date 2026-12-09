@@ -13,23 +13,25 @@ dils_bin_dir: bin
 snakefile_1pop: bin/Snakefile_1pop
 snakefile_2pop: bin/Snakefile_2pop
 
-# Executables used by the Slurm/Snakemake run launcher.
+# Run on this computer by default. Set to slurm for a shared cluster service.
+execution_mode: local
+
+# These first two commands are only used in Slurm mode.
 sbatch_executable: sbatch
 sacct_executable: sacct
 snakemake_executable: snakemake
 
-# Default resources for Slurm submissions. default_cpus is also used for
-# Snakemake -j. Users do not choose CPU/RAM in the web interface.
-default_cpus: 10
+# CPU limit for Snakemake. The memory request applies only to Slurm.
+default_cpus: 2
 default_memory_gb: 10
 
 # Prefix used when generating server-side run IDs / DILS timeStamp values.
 run_id_prefix: dils
 
 # Keep true for local development/admin use. This enables dev-only top-level
-# tools such as YAML builder, command/path previews, and global existing-run
-# browsing under runs_root. Deployment configs should set this false to hide
-# global run discovery until authenticated run ownership is implemented.
+# tools such as the YAML builder and command previews. Local users can see their
+# existing local runs. Shared Slurm services should set this false to hide
+# existing-run browsing until authenticated run ownership is implemented.
 local_dev_mode: true
 
 # Delete the Streamlit-managed uploaded FASTA copy after a run has completed
