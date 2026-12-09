@@ -23,6 +23,10 @@ Download the DILS files or use Git to put them in a directory of your choice.
 Choose an installation path without spaces or special characters. This
 example places the files in `$HOME/DILS`.
 
+On a minimal Ubuntu installation, check that `bzip2` is available. If it
+is missing, install the Ubuntu `bzip2` package or ask your administrator.
+You can then install DILS as an ordinary user.
+
 ```bash
 cd "$HOME"
 git clone https://github.com/popgenomics/DILS.git DILS

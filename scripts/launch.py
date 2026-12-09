@@ -141,6 +141,10 @@ def run_snakemake(values: dict, fasta: Path, work: Path, cores: int, dry_run: bo
             sys.stdout.buffer.flush()
         code = process.wait()
     if code == 0:
+        if not archive.is_file():
+            print(f"DILS: Snakemake finished but did not create {archive}. Check {work / 'snakemake.log'}.",
+                  file=sys.stderr)
+            return 1
         print(f"Results: {archive}")
     else:
         print(f"DILS: Analysis failed. The log and remaining files are in {work}.", file=sys.stderr)

@@ -69,6 +69,8 @@ class LauncherTests(unittest.TestCase):
             "if '--dry-run' not in sys.argv:\n"
             "    Path(cfg['timeStamp']).mkdir()\n"
             "    Path(cfg['timeStamp'], 'partial').touch()\n"
+            "    if os.environ.get('DILS_TEST_ARCHIVE'):\n"
+            "        Path(cfg['timeStamp'] + '.tar.gz').touch()\n"
             "print('workflow output', flush=True)\n"
             "sys.exit(int(os.environ.get('DILS_TEST_EXIT', '0')))\n"
         )
@@ -196,6 +198,19 @@ class LauncherTests(unittest.TestCase):
         incomplete = self.root / "next.dils-run"
         incomplete.symlink_to(self.root / "missing")
         self.assertIn("Output already exists", self.launch(self.config.name).stderr)
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
+    def test_successful_exit_requires_a_results_archive(self):
+        self.provide_test_runtime()
+        missing = self.launch(self.config.name)
+        self.assertEqual(missing.returncode, 1, missing.stderr)
+        self.assertIn("did not create", missing.stderr)
+        self.assertTrue((self.root / "pilot.dils-run" / "snakemake.log").is_file())
+
+        self.set_config(1, timeStamp="complete")
+        complete = self.launch(self.config.name, env={"DILS_TEST_ARCHIVE": "1"})
+        self.assertEqual(complete.returncode, 0, complete.stderr)
+        self.assertIn("complete.tar.gz", complete.stdout)
         incomplete.unlink()
 
         result = self.launch(self.config.name, env={"DILS_TEST_EXIT": "7"})
