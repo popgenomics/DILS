@@ -198,6 +198,14 @@ class LauncherTests(unittest.TestCase):
         incomplete = self.root / "next.dils-run"
         incomplete.symlink_to(self.root / "missing")
         self.assertIn("Output already exists", self.launch(self.config.name).stderr)
+        incomplete.unlink()
+
+        result = self.launch(self.config.name, env={"DILS_TEST_EXIT": "7"})
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertTrue((incomplete / "next" / "partial").is_file())
+        self.assertIn("workflow output", (incomplete / "snakemake.log").read_text())
+        self.assertIn("--keep-incomplete", json.loads(self.record.read_text())["args"])
+        self.assertIn("Output already exists", self.launch(self.config.name).stderr)
 
     @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
     def test_successful_exit_requires_a_results_archive(self):
@@ -211,11 +219,3 @@ class LauncherTests(unittest.TestCase):
         complete = self.launch(self.config.name, env={"DILS_TEST_ARCHIVE": "1"})
         self.assertEqual(complete.returncode, 0, complete.stderr)
         self.assertIn("complete.tar.gz", complete.stdout)
-        incomplete.unlink()
-
-        result = self.launch(self.config.name, env={"DILS_TEST_EXIT": "7"})
-        self.assertEqual(result.returncode, 7, result.stderr)
-        self.assertTrue((incomplete / "next" / "partial").is_file())
-        self.assertIn("workflow output", (incomplete / "snakemake.log").read_text())
-        self.assertIn("--keep-incomplete", json.loads(self.record.read_text())["args"])
-        self.assertIn("Output already exists", self.launch(self.config.name).stderr)
