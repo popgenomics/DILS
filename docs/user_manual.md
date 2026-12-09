@@ -26,8 +26,8 @@ The workflow first compares demographic and genomic models, then estimates param
 ## 3. Running DILS
 
 - **Existing web instance.** Open the address provided by your institution or server administrator and select **Submit DILS analysis**. You do not need a local installation.
-- **Streamlit on your computer.** Follow the setup and startup instructions in the installation guide. You can run analyses and explore results archives on your computer. An administrator can configure Streamlit to submit analyses to Slurm. [Streamlit setup](installation.md#start-streamlit-locally)
-- **Command line.** Set your analysis options in a YAML configuration file and run the one- or two-population workflow with Snakemake. You can run DILS on your own computer or on a computing cluster. [Command-line instructions](installation.md#run-snakemake-from-the-command-line) · [Running on a computing cluster](cluster_deployment.md#part-i-command-line)
+- **Streamlit on your computer.** After installation, run `./dils web` to submit analyses and explore results archives. An administrator can configure Streamlit to submit analyses to Slurm. [Streamlit setup](installation.md#start-streamlit-locally)
+- **Command line.** Set your analysis options in a YAML file and run `./dils my_analysis.yaml`. DILS selects the workflow for one or two populations. You can run DILS on your own computer or on a computing cluster. [Command-line instructions](installation.md#run-snakemake-from-the-command-line) · [Running on a computing cluster](cluster_deployment.md#part-i-command-line)
 
 Typical workflow:
 

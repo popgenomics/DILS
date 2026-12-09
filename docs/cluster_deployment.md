@@ -31,27 +31,14 @@ your analysis files.
 
 Use your home directory or a personal project directory approved by your
 cluster. Check your storage quota and follow site rules for downloading
-software. The example below assumes you installed DILS and Micromamba
-in the locations given in the installation guide.
+software. See [Downloading and installing DILS](installation.md#3-downloading-dils)
+for the requirements. If a tool is missing, use the site's software modules
+or ask the administrator. The installer does not need `sudo`.
 
-1. Check that Bash, Git, `curl` and `tar` with gzip and bzip2 support are
-   available. Use the cluster's software modules if needed, or ask which
-   tools and download locations your site provides. Skip the Ubuntu
-   `sudo apt` commands when you are working under a cluster account.
-2. Follow [Installing Micromamba](installation.md#2-installing-micromamba).
-   Its commands install it in `$HOME/.local/bin` and set
-   `$HOME/.local/share/dils-micromamba` as the place to keep the installed
-   software and downloads. If you choose another location, use it in the
-   Slurm script as well.
-3. Follow [Downloading DILS](installation.md#3-downloading-dils) to place
-   the DILS source in `$HOME/DILS`. Then follow
-   [Installing the required software](installation.md#4-installing-the-required-software)
-   to create the `dils` software environment and install PyPy in your own
-   directory. DILS calls PyPy as `pypy`.
-4. Follow [Checking your installation](installation.md#5-checking-your-installation).
-   Confirm that the paths to DILS, Micromamba and PyPy will also be
-   available on a compute node. If the cluster provides any of these
-   programs through modules, load the necessary modules in the batch script.
+From the downloaded DILS directory, run `bash install.sh`. Micromamba, PyPy
+and the other software go inside that DILS directory. Confirm that the
+compute node can read the entire directory, including `.dils-runtime/`.
+The examples below assume DILS is in `$HOME/DILS`.
 
 ### 3. Preparing an analysis
 
@@ -73,9 +60,10 @@ mkdir "$work" &&
 If the working directory already exists, choose another name. Open
 `run.yaml` in your text editor and set the following values:
 
-- `infile` is the full path of the FASTA file, and `config_yaml` is the
-  full path of `run.yaml`. Both files must be accessible on the compute
-  node. Avoid spaces and special characters in these paths.
+- Set `infile` to the FASTA path. Relative paths start from the YAML's
+  directory. Both files must be accessible on the compute node. Use an
+  analysis directory without spaces or special characters. The launcher
+  sets `config_yaml` in the copy used by Snakemake.
 - Set `nspecies` to 1 or 2 to match the template and workflow. Set
   `nameA` and, for two populations, `nameB` to the names in the FASTA
   headers. Set `nameOutgroup` to the outgroup name or `NA`.
@@ -85,9 +73,9 @@ If the working directory already exists, choose another name. Open
   standard mode. Give `timeStamp` a new name using letters, digits and
   underscores, such as `my_dils_run`.
 
-Keep the FASTA, YAML, batch script and previous results outside the
-subdirectory named by `timeStamp`. DILS recreates that subdirectory when
-preprocessing starts and removes it after creating the archive.
+Keep the original FASTA, YAML and batch script in your analysis directory.
+DILS creates a new `<timeStamp>.dils-run/` directory beside the YAML for
+the intermediate files, log and final archive.
 
 ### 4. Submitting an analysis with Slurm
 
@@ -115,19 +103,9 @@ set -euo pipefail
 # Use the directory from which you submitted the job.
 cd "${SLURM_SUBMIT_DIR:?Submit this script from your analysis directory}"
 
-# Use the same software location as at installation.
-export PATH="$HOME/.local/bin:$PATH"
-export MAMBA_ROOT_PREFIX="$HOME/.local/share/dils-micromamba"
-repo="$HOME/DILS"
-
-# Set 1 or 2 to match nspecies in run.yaml.
-populations=1
-
-# Give Snakemake exactly the number of CPUs Slurm requested for this task.
-micromamba run -n dils snakemake \
-  --snakefile "$repo/bin/Snakefile_${populations}pop" \
-  --cores "${SLURM_CPUS_PER_TASK:?Set --cpus-per-task in the Slurm script}" \
-  --configfile "$PWD/run.yaml"
+# The launcher selects the workflow and loads the installed software.
+"$HOME/DILS/dils" "$PWD/run.yaml" \
+  --cores "${SLURM_CPUS_PER_TASK:?Set --cpus-per-task in the Slurm script}"
 ```
 
 If you want to check the settings without running the analysis, add
@@ -173,10 +151,10 @@ scancel "$dils_job_id"
 
 ### 6. Retrieving and exploring results
 
-After successful completion, look for `<timeStamp>.tar.gz` in the
-working directory. For example, `timeStamp: my_dils_run` produces
-`my_dils_run.tar.gz`. Keep the archive, FASTA, YAML and logs together
-for future reference.
+After successful completion, look for `<timeStamp>.tar.gz` inside
+`<timeStamp>.dils-run/` beside the YAML. For example, `timeStamp: my_dils_run`
+produces `my_dils_run.dils-run/my_dils_run.tar.gz`. The same directory
+contains `snakemake.log`. Keep the archive, FASTA, YAML and logs together.
 
 Use your site's file transfer service, or run the commands below from a
 terminal on your own computer if your cluster allows `scp`. Use the host
@@ -222,12 +200,11 @@ were not tested. [Installation guide](installation.md) ·
 
 ### 2. Installing DILS
 
-As the service account, follow [sections 2–5 of the installation guide](installation.md#2-installing-micromamba)
-to download DILS and check the installation. Install the software
-versions required by DILS using Micromamba. Install PyPy where Slurm jobs
-can run it as `pypy`. Use the same software versions for the web server
-and the analyses. After preparing the settings, you can give the service
-account read-only access to the DILS directory.
+As the service account, follow [the installation guide](installation.md#3-downloading-dils).
+Install DILS where the server and compute nodes can read it at the same
+path, including `.dils-runtime/`. Use the same software versions for the
+web server and the analyses. After preparing the settings, you can give
+the service account read-only access to the DILS directory.
 
 From the DILS directory, copy the example settings once and edit the copy:
 
@@ -237,7 +214,9 @@ cp -n streamlit/settings.example.yaml streamlit/settings.yaml
 nano streamlit/settings.yaml
 ```
 
-Set `execution_mode: slurm` to submit to Slurm. Also set `runs_root`,
+Set `execution_mode: slurm` to submit to Slurm. If you have an older
+settings file that configures Slurm without specifying the execution mode,
+DILS asks you to set it before you can submit an analysis. Also set `runs_root`,
 `local_dev_mode`, the CPU and memory requests, and your retention policy.
 The relative paths `bin`, `bin/Snakefile_1pop` and
 `bin/Snakefile_2pop` normally stay as supplied. DILS looks for them in its
@@ -276,9 +255,10 @@ right software. For the paths in the installation guide, use this script.
 
 ```bash
 #!/usr/bin/env bash
-export PATH="$HOME/.local/bin:$PATH"
-exec "$HOME/.local/bin/micromamba" -r "$HOME/.local/share/dils-micromamba" \
-  run -n dils snakemake "$@"
+dils_root="$HOME/DILS"
+source "$dils_root/scripts/runtime.sh"
+dils_use_runtime
+exec "$dils_prefix/bin/snakemake" "$@"
 ```
 
 Make it executable, set `snakemake_executable` to its absolute path and
@@ -340,20 +320,19 @@ access to Streamlit to the server itself.
 
 ```bash
 cd "$HOME/DILS"
-micromamba run -n dils streamlit run streamlit/app.py \
-  --server.address=127.0.0.1 --server.port=8501
+./dils web
 ```
 
 Open the configured site address in your browser. For local testing, the
 address is `http://127.0.0.1:8501`. Press **Ctrl+C** to stop a server started
 in the foreground. For a permanent service, use your site's service
 manager and set its working directory to the DILS directory. Make sure
-the service can find Micromamba and PyPy. It may start without reading
-the settings from your terminal.
+the service can read the installed software. The launcher also works when
+the service starts without reading your terminal settings.
 
 The repository's `.streamlit/config.toml` currently sets
-`server.maxUploadSize` to 10240 megabytes. For a site-specific value, add
-`--server.maxUploadSize VALUE` to the launch command. Set compatible
+`server.maxUploadSize` to 10240 megabytes. For a site-specific value, set
+`STREAMLIT_SERVER_MAX_UPLOAD_SIZE` in the service environment. Set compatible
 request size and timeout limits at the reverse proxy or web gateway.
 Check them using representative FASTA uploads. [Streamlit configuration](https://docs.streamlit.io/develop/api-reference/configuration/config.toml)
 

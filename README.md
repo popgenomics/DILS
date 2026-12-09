@@ -7,28 +7,27 @@ It supports one- and two-population analyses.
 
 ## Get started
 
-Create the locked Linux x86-64 environment from the repository root. Provide
-`pypy` on PATH before running an analysis. The lock includes Python, R, the
-scientific libraries, Snakemake, and Streamlit. The workflows also use the C
-executables shipped with the repository. See the installation guide for native
-build commands and runtime checks.
+After downloading DILS, open a terminal in the DILS directory:
 
 ```bash
-micromamba create -n dils -f envs/dils-linux-64.explicit.txt
+bash install.sh
+./dils web
 ```
 
-- **Command line.** Run `bin/Snakefile_1pop` or `bin/Snakefile_2pop` with a
-  run YAML and an external working directory. Start with a dry run.
-  [CLI instructions](docs/installation.md#run-snakemake-from-the-command-line)
-  · [Running on a computing cluster](docs/cluster_deployment.md#part-i-command-line)
-  · [One-population YAML](bin/example_config_1pop.yaml)
-  · [Two-population YAML](bin/example_config_2pop.yaml)
-- **Streamlit.** Start the app from the locked environment. It prepares the run
-  files and runs Snakemake on your computer by default. You can configure
-  Slurm for a shared web service.
-  [Local startup](docs/installation.md#start-streamlit-locally)
-  · [Deploying a shared web service](docs/cluster_deployment.md#part-ii-web-interface)
-  · [Settings example](streamlit/settings.example.yaml)
+To run an analysis from a YAML file instead:
+
+```bash
+./dils my_analysis.yaml
+```
+
+Slurm is optional. [Installation guide](docs/installation.md)
+· [Command-line instructions](docs/installation.md#run-snakemake-from-the-command-line)
+· [One-population YAML](bin/example_config_1pop.yaml)
+· [Two-population YAML](bin/example_config_2pop.yaml)
+· [Local web interface](docs/installation.md#start-streamlit-locally)
+· [Running on a computing cluster](docs/cluster_deployment.md#part-i-command-line)
+· [Deploying a shared web service](docs/cluster_deployment.md#part-ii-web-interface)
+· [Settings example](streamlit/settings.example.yaml)
 
 ## Documentation
 
