@@ -20,6 +20,7 @@ class LauncherTests(unittest.TestCase):
         self.checkout = self.root / "DILS"
         self.checkout.mkdir()
         shutil.copy2(REPO / "dils", self.checkout)
+        shutil.copy2(REPO / "VERSION", self.checkout)
         shutil.copytree(REPO / "scripts", self.checkout / "scripts")
         (self.checkout / "streamlit").symlink_to(REPO / "streamlit")
         (self.checkout / "bin").symlink_to(REPO / "bin")
@@ -91,10 +92,32 @@ class LauncherTests(unittest.TestCase):
         help_text = self.launch("--help")
         self.assertEqual(help_text.returncode, 0)
         self.assertEqual(self.launch().stdout, help_text.stdout)
+        self.assertEqual(self.launch("-h").stdout, help_text.stdout)
         self.assertIn("./dils web", help_text.stdout)
         missing = self.launch(self.config.name)
         self.assertNotEqual(missing.returncode, 0)
         self.assertIn("bash install.sh", missing.stderr)
+
+    def test_version_without_runtime_or_git_matches_help(self):
+        version, date = (self.checkout / "VERSION").read_text().split()
+        result = self.launch("--version", env={"TZ": "UTC"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(date, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(result.stdout, f"DILS {version} — {date}\n")
+        self.assertIn(f"Version: {version} — {date}\n", self.launch("--help").stdout)
+
+    def test_web_help_and_port(self):
+        self.provide_test_runtime()
+        help_text = self.launch("web", "--help")
+        self.assertEqual(help_text.returncode, 0, help_text.stderr)
+        self.assertIn("--port PORT", help_text.stdout)
+        self.assertIn("default: 8501", help_text.stdout)
+        result = self.launch("web", "--port", "8502")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("http://127.0.0.1:8502", result.stdout)
+        invalid = self.launch("web", "--port", "65536")
+        self.assertEqual(invalid.returncode, 2)
+        self.assertIn("--port must be between 1 and 65535", invalid.stderr)
 
     def test_invalid_yaml_input_and_cpu_requests(self):
         self.provide_test_runtime()

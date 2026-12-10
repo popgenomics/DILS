@@ -58,6 +58,9 @@ version. [DILS v2026.1](https://github.com/popgenomics/DILS/releases/tag/v2026.1
 ## Checking your installation
 
 Run `./dils --help` from the DILS directory to see the launch commands.
+`./dils --version` shows the version and date recorded in `VERSION`.
+A version ending in `-dev` identifies unpublished development code and
+shows the date of the release it is based on.
 Open the bundled results archive in the web interface to check the viewer.
 Use `--dry-run` with an analysis file to check the settings without running
 the analysis.
@@ -164,6 +167,22 @@ instructions. Keep the software version, YAML, original FASTA and results
 archive for each analysis.
 [Reproducibility and compatibility](../RELEASE_NOTES.md#compatibility-and-reproducibility)
 
+## Uninstalling DILS
+
+These steps apply to the automated installation introduced in v2026.2.
+Wait for your analyses to finish, then stop Streamlit. Stopping Streamlit
+alone does not stop local analyses that are still running.
+
+- Remove only `.dils-runtime/` inside the DILS directory to uninstall the
+  dedicated software and keep the source code and analysis results.
+- Remove the entire DILS directory to delete everything stored inside it.
+  Before deleting it, copy any FASTA files, YAML settings, logs and results
+  archives you want to keep to a directory outside DILS.
+
+You can do this with your file manager. You do not need `sudo`. System
+Python, system R, Slurm, personal shell settings and unrelated Micromamba
+environments are unaffected.
+
 <a name="10-troubleshooting"></a>
 
 ## Troubleshooting
@@ -176,6 +195,9 @@ archive for each analysis.
 | The browser cannot connect | Keep Streamlit running and open the address shown in the terminal. If port 8501 is in use, try `./dils web --port 8502`. |
 | Existing web settings need an execution mode | Set `execution_mode: slurm` to keep submitting to a configured cluster, or `execution_mode: local` to run on the web server itself. [Web deployment guide](cluster_deployment.md#part-ii-web-interface) |
 | The analysis reports missing input or no retained loci | Check the YAML and FASTA paths and review the [filtering options](user_manual.md#6-filtering-options). |
+
+For help with installation or analysis settings, see the
+[DILS discussion group](https://groups.google.com/g/dils---demographic-inferences-with-linked-selection).
 
 ## Advanced installation
 

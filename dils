@@ -1,23 +1,96 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if (($# == 0)) || [[ $1 == --help || $1 == -h ]]; then
+dils_root=$(cd -P -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)
+
+if (($# == 0)) || [[ $1 == --help || $1 == -h || $1 == --version ]]; then
+    read -r dils_version dils_version_date < "$dils_root/VERSION"
+    if [[ ${1:-} == --version ]]; then
+        printf 'DILS %s — %s\n' "$dils_version" "$dils_version_date"
+        exit 0
+    fi
+
+    printf 'DILS — Demographic Inferences with Linked Selection\nVersion: %s — %s\n' \
+        "$dils_version" "$dils_version_date"
     cat <<'HELP'
-DILS — Demographic Inferences with Linked Selection
 
-Install once with: bash install.sh
+WEB INTERFACE
 
-  ./dils web                          Open the local web interface
-  ./dils my_analysis.yaml             Run an analysis from a YAML file
-  ./dils my_analysis.yaml --cores 8   Give Snakemake 8 CPUs
-  ./dils my_analysis.yaml --dry-run   Check your settings without running
+  ./dils web
+      Open DILS at http://127.0.0.1:8501
 
-See docs/installation.md for details.
+  ./dils web --port 8502
+      Use another port if port 8501 is already occupied.
+
+COMMAND-LINE ANALYSIS
+
+  ./dils my_analysis.yaml
+      Run a demographic analysis.
+
+  ./dils my_analysis.yaml --cores 8
+      Allow up to 8 CPUs.
+
+  ./dils my_analysis.yaml --dry-run
+      Check the analysis settings without running simulations.
+
+PREPARING YOUR ANALYSIS
+
+  Start from one of the supplied YAML templates:
+    bin/example_config_1pop.yaml
+    bin/example_config_2pop.yaml
+
+  Keep all required settings and adapt them to your dataset:
+    infile             Path to your aligned FASTA file
+    nspecies           Number of populations (1 or 2)
+    nameA, nameB       Population names (nameB for two populations)
+    nameOutgroup       Outgroup name, or NA if absent
+    region             coding or noncoding
+    nMin               Chromosome copies sampled per population and locus
+    Lmin               Minimum effective locus length
+    max_N_tolerated    Maximum proportion of missing data per sequence
+    mu                 Mutation rate per site per generation
+    rho_over_theta     Recombination-to-mutation rate ratio
+    lightMode          true for pilot analyses, false for standard analyses
+    timeStamp          A unique name for your analysis
+
+  Review the demographic prior bounds before running your analysis.
+
+  Relative FASTA paths start from the YAML file's directory.
+
+  FASTA headers must follow this format:
+    >locus|population|individual|allele
+
+COMPUTING RESOURCES
+
+  Default CPUs for command-line runs: 2 in light mode, 8 in standard mode.
+  Slurm is optional. Local analyses run without it.
+
+RESULTS
+
+  Command-line results: <timeStamp>.dils-run/<timeStamp>.tar.gz beside the YAML.
+  Open the archive in the web interface using Results viewer.
+  If a CLI analysis fails, check snakemake.log in the run directory.
+  After restarting Streamlit, use Existing runs to find your local web analyses.
+
+DOCUMENTATION
+
+  docs/installation.md       Installation and troubleshooting
+  docs/user_manual.md        Scientific settings and interpretation
+  docs/cluster_deployment.md Running DILS on a computing cluster
+
+VERSION
+
+  ./dils --version
+      Display the DILS version and date.
+
+SUPPORT
+
+  For questions or problems, contact the DILS discussion group:
+  https://groups.google.com/g/dils---demographic-inferences-with-linked-selection
 HELP
     exit 0
 fi
 
-dils_root=$(cd -P -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)
 source "$dils_root/scripts/runtime.sh"
 dils_check_path "$dils_root"
 [[ -f $dils_runtime/environment.ready ]] ||

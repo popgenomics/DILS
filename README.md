@@ -56,4 +56,4 @@ installation and execution.
 
 The scientific background and references are in the [user manual](docs/user_manual.md#19-references).
 For questions about installation, use or interpretation, see the
-[DILS discussion group](https://groups.google.com/forum/#!forum/dils---demographic-inferences-with-linked-selection).
+[DILS discussion group](https://groups.google.com/g/dils---demographic-inferences-with-linked-selection).
