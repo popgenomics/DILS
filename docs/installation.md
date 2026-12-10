@@ -7,32 +7,40 @@
 DILS has been tested on 64-bit Linux computers with Intel or AMD processors.
 Allow at least 6 GiB of free space for installation, plus space for your
 data and results. The supplied PyPy requires glibc 2.28 or later.
-[Analyses covered by validation](development/FINAL_VALIDATION.md)
+[v2026.2 validation](releases/v2026.2.md#validation-and-scope)
+· [Earlier validation](development/FINAL_VALIDATION.md)
 
-Snakemake organizes the steps of an analysis. Slurm organizes access to
-computing resources on a cluster. You can run DILS on your computer without
-Slurm. On a cluster, use the Slurm installation provided by your institution
-if it has one. [Running DILS from the command line on a cluster](cluster_deployment.md#part-i-command-line)
+Snakemake organizes the steps of an analysis. Slurm manages computing
+resources on a cluster. Slurm is optional, and the DILS installer never
+installs it. On a cluster, use the Slurm installation provided by your
+institution if it has one. [Running DILS from the command line on a cluster](cluster_deployment.md#part-i-command-line)
 · [Deploying a shared web service](cluster_deployment.md#part-ii-web-interface)
 
 <a name="3-downloading-dils"></a>
 
 ## Downloading and installing DILS
 
-Download the DILS files or use Git to put them in a directory of your choice.
-Choose an installation path without spaces or special characters. This
-example places the files in `$HOME/DILS`.
-
-On a minimal Ubuntu installation, check that `bzip2` is available. If it
-is missing, install the Ubuntu `bzip2` package or ask your administrator.
-You can then install DILS as an ordinary user.
+On Ubuntu, you need Git to download DILS. The installer uses Bash, curl,
+CA certificates, tar, gzip, bzip2 and standard Linux utilities. A minimal
+Ubuntu installation may lack `bzip2`. Install it if needed:
 
 ```bash
-cd "$HOME"
-git clone https://github.com/popgenomics/DILS.git DILS
-cd "$HOME/DILS"
-bash install.sh
+sudo apt install bzip2
 ```
+
+Ask your administrator to install missing system tools if needed. Run the
+DILS installer as an ordinary user. Start in a directory whose path has
+no spaces or special characters:
+
+```bash
+git clone https://github.com/popgenomics/DILS.git
+cd DILS
+bash install.sh
+./dils web
+```
+
+If you already downloaded DILS, open a terminal in its directory and
+start with `bash install.sh`.
 
 You can run these commands from Bash or Zsh. The installer stores the
 software in `.dils-runtime/` inside the DILS directory. It uses the
@@ -97,13 +105,12 @@ filtering options, rates and prior bounds for your data.
 [Analysis settings and interpretation](user_manual.md)
 
 ```bash
-./dils my_analysis.yaml --dry-run
 ./dils my_analysis.yaml
 ./dils my_analysis.yaml --cores 8
 ```
 
-The dry run checks the settings without running an analysis. Use one of
-the other commands to start. DILS chooses the workflow from `nspecies`.
+Add `--dry-run` to check the settings without running the analysis.
+DILS chooses the workflow from `nspecies`.
 It uses two CPUs when `lightMode: true` and eight when `lightMode: false`,
 matching the R steps. Use `--cores` to allow more CPUs. The request must
 fit the CPUs available to the process or granted by Slurm.

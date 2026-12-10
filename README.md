@@ -7,9 +7,11 @@ It supports one- and two-population analyses.
 
 ## Get started
 
-After downloading DILS, open a terminal in the DILS directory:
+Open a terminal and run:
 
 ```bash
+git clone https://github.com/popgenomics/DILS.git
+cd DILS
 bash install.sh
 ./dils web
 ```
@@ -18,9 +20,11 @@ To run an analysis from a YAML file instead:
 
 ```bash
 ./dils my_analysis.yaml
+./dils my_analysis.yaml --cores 8
 ```
 
-Slurm is optional. [Installation guide](docs/installation.md)
+Slurm is optional. The DILS installer never installs it.
+[Ubuntu prerequisites and installation](docs/installation.md)
 · [Command-line instructions](docs/installation.md#run-snakemake-from-the-command-line)
 · [One-population YAML](bin/example_config_1pop.yaml)
 · [Two-population YAML](bin/example_config_2pop.yaml)
@@ -34,7 +38,8 @@ Slurm is optional. [Installation guide](docs/installation.md)
 - [Installation and automated regression tests](docs/installation.md)
 - [User manual and scientific references](docs/user_manual.md)
 - [Summary statistics and inference stages](docs/development/SUMMARY_STATISTICS_AUDIT.md)
-- [Maintenance release notes and compatibility](RELEASE_NOTES.md)
+- [DILS v2026.2 release notes](docs/releases/v2026.2.md)
+- [DILS v2026.1 release notes and compatibility](RELEASE_NOTES.md)
 - [Final integration validation](docs/development/FINAL_VALIDATION.md)
 
 The [Darling/Lighthouse example](example/DarlingLighthouseSFS.yaml) accompanies

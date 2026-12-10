@@ -103,7 +103,7 @@ set -euo pipefail
 # Use the directory from which you submitted the job.
 cd "${SLURM_SUBMIT_DIR:?Submit this script from your analysis directory}"
 
-# The launcher selects the workflow and loads the installed software.
+# DILS uses the number of CPUs requested above and loads its own software.
 "$HOME/DILS/dils" "$PWD/run.yaml" \
   --cores "${SLURM_CPUS_PER_TASK:?Set --cpus-per-task in the Slurm script}"
 ```
