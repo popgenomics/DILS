@@ -39,6 +39,34 @@ Slurm is optional. The DILS installer never installs it.
 · [Deploying a shared web service](docs/cluster_deployment.md#part-ii-web-interface)
 · [Settings example](streamlit/settings.example.yaml)
 
+## Command-line examples
+
+| Command                                  | Description                                             |
+| ---------------------------------------- | ------------------------------------------------------- |
+| `bash install.sh`                        | Install DILS and its dependencies                       |
+| `./dils --help`                           | Display help and analysis settings                      |
+| `./dils --version`                        | Display the version and release date                    |
+| `./dils web`                             | Open the web interface in user mode                     |
+| `./dils web --cores 8`                   | Allow up to 8 CPUs for local web analyses               |
+| `./dils web --dev`                       | Open the web interface in developer mode               |
+| `./dils web --port 8502`                 | Use a different web port                               |
+| `./dils web --dev --cores 8 --port 8502`  | Combine web options                                    |
+| `./dils my_analysis.yaml`                | Run an analysis from a YAML file                       |
+| `./dils my_analysis.yaml --cores 8`      | Run an analysis using up to 8 CPUs                     |
+| `./dils my_analysis.yaml --dry-run`      | Check the analysis settings without running simulations |
+
+### Running analyses in the background
+
+Once a local web analysis has started, you can refresh the page, close your
+browser or stop the DILS web interface without interrupting the analysis.
+
+Restart DILS and select **Existing runs** to check progress and download your
+results. The analysis status is updated automatically while the status page
+is open.
+
+Keep your computer running. Suspending it pauses the calculations, while
+shutting it down or restarting it interrupts the analysis.
+
 ## Documentation
 
 - [Installation and automated regression tests](docs/installation.md)

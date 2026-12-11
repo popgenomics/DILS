@@ -102,11 +102,15 @@ this computer or `execution_mode: slurm` to keep using a configured Slurm
 cluster. Save the file and restart DILS. For a shared service, ask the
 administrator to make this change.
 
-Press **Ctrl+C** in the terminal to stop Streamlit. A local analysis keeps
-running on the computer. After restarting Streamlit, use **Existing runs**
-to check the status and download the archive once it is ready. If another
-local analysis is running, you can start a prepared run later from
-**Existing runs**.
+Once a local web analysis starts, you can refresh the page, close the browser,
+or press **Ctrl+C** in the terminal to stop the DILS web interface. The
+analysis keeps running. Restart DILS and select **Existing runs** to check
+progress and download your results. The status updates automatically while
+the status page is open. If another analysis was still running when you
+prepared a run, you can start the prepared run here once the other one finishes.
+
+Keep your computer running. Suspending it pauses the calculations, while
+shutting it down or restarting it interrupts the analysis.
 
 <a name="7-running-dils-from-the-command-line"></a>
 <a name="run-snakemake-from-the-command-line"></a>

@@ -263,6 +263,10 @@ def _monitor_local_run(settings, metadata_path: Path, show_details: bool) -> Non
     if metadata["status"] != "running":
         st.rerun()
     _render_job_status(metadata, show_details=show_details)
+    st.caption(
+        "Your analysis continues even if you refresh this page, close your browser or stop the DILS web interface. "
+        "Use Existing runs to check its progress later. Keep your computer running."
+    )
 
 
 def _render_run_status_panel(

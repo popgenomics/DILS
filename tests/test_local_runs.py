@@ -16,6 +16,13 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "streamlit"))
 import run_manager
 import settings
+from views.new_run_preview import _CREATED_RUN_KEY, _RUN_ID_KEY
+
+
+BACKGROUND_MESSAGE = (
+    "Your analysis continues even if you refresh this page, close your browser or stop the DILS web interface. "
+    "Use Existing runs to check its progress later. Keep your computer running."
+)
 
 
 class LocalRunTests(unittest.TestCase):
@@ -114,15 +121,24 @@ class LocalRunTests(unittest.TestCase):
                          ["Submit DILS analysis", "Results viewer", "Help", "Existing runs"])
         self.assertIn("Local analyses use up to 2 CPUs. One analysis at a time.",
                       [item.value for item in app.caption])
-        app.sidebar.radio[0].set_value("Existing runs").run()
-        self.assertFalse(app.exception)
-        self.assertIn("**Current status:** `running`", [item.value for item in app.markdown])
+        app.session_state[_RUN_ID_KEY] = paths.run_id
+        app.session_state[_CREATED_RUN_KEY] = {
+            "run_id": paths.run_id,
+            "metadata_path": str(metadata_path),
+        }
+        for page in ("Submit DILS analysis", "Existing runs"):
+            with self.subTest(page=page):
+                app.sidebar.radio[0].set_value(page).run()
+                self.assertFalse(app.exception)
+                self.assertIn("**Current status:** `running`", [item.value for item in app.markdown])
+                self.assertIn(BACKGROUND_MESSAGE, [item.value for item in app.caption])
 
         (paths.work_dir / "continue").touch()
         self.wait_for(lambda: run_manager.load_run_metadata(metadata_path)["status"] == "completed")
         app.run()
         self.assertFalse(app.exception)
         self.assertIn("**Current status:** `completed`", [item.value for item in app.markdown])
+        self.assertNotIn(BACKGROUND_MESSAGE, [item.value for item in app.caption])
         self.assertEqual(len(app.get("download_button")), 1)
 
     @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 8, "needs at least eight CPUs")
@@ -158,6 +174,13 @@ class LocalRunTests(unittest.TestCase):
                 result = run_manager.refresh_local_status(self.settings, path)
                 self.assertEqual(result["local_exit_code"], exit_code)
                 self.assertEqual(result["final_archive_exists"], archive)
+
+        app = AppTest.from_file(str(REPO / "streamlit" / "app.py")).run()
+        app.sidebar.radio[0].set_value("Existing runs").run()
+        app.selectbox[0].set_value("failed").run()
+        self.assertFalse(app.exception)
+        self.assertIn("**Current status:** `failed`", [item.value for item in app.markdown])
+        self.assertNotIn(BACKGROUND_MESSAGE, [item.value for item in app.caption])
 
     def test_missing_worker_does_not_count_as_success(self):
         paths, metadata_path = self.prepare("interrupted")
