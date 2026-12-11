@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -118,7 +119,7 @@ def _read_parameter_report(path: Path, stage: str) -> pd.DataFrame:
         return pd.DataFrame(columns=columns)
 
     header_index = next(
-        (i for i, line in enumerate(lines) if line.strip().startswith("param")),
+        (i for i, line in enumerate(lines) if line.split()[:1] == ["param"]),
         None,
     )
     if header_index is None:
@@ -253,6 +254,8 @@ def parse_archive(root: Path, display_name: str = "") -> ParsedResults:
         if nref_path.is_file()
         else None
     )
+    if nref is not None and (not isfinite(nref) or nref <= 0):
+        nref = None
 
     hierarchical = _read_hierarchical(root / "modelComp" / "hierarchical_models.txt")
     abcstat_loci = _read_table(root / "ABCstat_loci.txt")
@@ -261,17 +264,14 @@ def parse_archive(root: Path, display_name: str = "") -> ParsedResults:
     )
     abcstat_global = _read_table(root / "ABCstat_global.txt")
 
-    posterior = _read_table(root / "best_model" / "posterior_bestModel.txt")
-    prior = _read_table(root / "best_model" / "priorfile.txt")
+    posterior = _read_optional_table(root / "best_model" / "posterior_bestModel.txt")
+    prior = _read_optional_table(root / "best_model" / "priorfile.txt")
     posterior_rf = _read_optional_table(
         root / "best_model" / "posterior_summary_RandomForest_bestModel.txt"
     )
 
     opt_dir = "best_model_7" if n_species == 1 else "best_model_5"
-    opt_path = root / opt_dir / "posterior_bestModel.txt"
-    posterior_optimized = (
-        _read_table(opt_path) if opt_path.is_file() else pd.DataFrame()
-    )
+    posterior_optimized = _read_optional_table(root / opt_dir / "posterior_bestModel.txt")
 
     parameter_reports = pd.DataFrame(
         columns=["stage", "method", "param", "HPD2.5%", "median", "HPD97.5%"]

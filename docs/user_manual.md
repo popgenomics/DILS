@@ -38,7 +38,7 @@ Typical workflow:
 5. Configure filtering and prior options.
 6. Enter an email address if the server administrator has enabled local notification files. The app does not send email.
 7. Click **Submit DILS analysis**.
-8. Refresh job status until the analysis completes.
+8. Check the status page, which updates automatically while the analysis runs.
 9. Download the final `.tar.gz` archive.
 10. Open the archive in **Results viewer**.
 
@@ -235,7 +235,7 @@ The app requires an **Email address** before submission when notifications are e
 - successful completion;
 - failure or missing archive.
 
-Refresh the run status and download available results from the interface.
+Check the run status and download available results from the interface.
 
 ## 14. Results Archive
 
@@ -261,6 +261,25 @@ Compare the prior, which describes values explored before fitting, with the post
 
 The **optimized posterior** comes from later rounds of simulation and estimation informed by earlier estimates. It uses the same observed data. Compare it with the first posterior and use the goodness-of-fit results to check whether the later estimates better reproduce the observed patterns.
 
+The **Parameters** tab shows three tables when the archive has the estimates.
+
+- **Random forest — posterior estimates** shows the saved posterior mean and
+  the 2.5% and 97.5% quantiles. These bounds leave 2.5% of the estimated
+  posterior probability in each tail.
+- **Neural network — posterior** shows the median and an approximate 95%
+  highest posterior density (HPD) interval from the first posterior samples.
+- **Neural network — optimized posterior** uses the same summary for the
+  later posterior samples.
+
+For the neural network tables, DILS finds the shortest interval containing at
+least 95% of the saved samples. The interval describes uncertainty under the
+chosen model. The tables and histograms use the same units. Population sizes
+are in diploid individuals and times are in generations when the archive
+provides the reference size needed for conversion. Migration retains the
+scaled rate `4 × Nref × m`. Founder values are fractions of `Na`, Beta shape
+parameters have no units, and barrier counts are in loci. An absolute founder
+size would require paired draws of the founder fraction and ancestral size.
+
 The **Overview** and **Observed statistics** tabs show the analysed populations, retained loci, settings and per-locus statistics.
 
 ## 16. Goodness of Fit
@@ -280,12 +299,14 @@ To explore the plots without submitting a job, open the [bundled Darling/Lightho
 | FASTA upload fails | Confirm the file is a plain FASTA file and is within the server upload limit. |
 | No populations are detected | Check that headers follow `>locus\|population_or_species\|individual\|allele`. |
 | Wrong population names appear | Check the second field of each FASTA header. This field defines the detected population/species name. |
-| Job fails | Refresh status and, if available, contact the server administrator with the run ID. |
-| Archive is missing | The job may have completed without producing the expected archive. Contact the server administrator with the run ID. |
+| Analysis fails | For a local web run, check **Existing runs** and the analysis logs. On a shared service, give the administrator the run ID and the error shown. |
+| Archive is missing | Check the final analysis status. For a local run, check its logs for an error while creating the archive. On a shared service, give the administrator the run ID. |
 | Expected an email notification | Streamlit writes local `.eml` files when notifications are enabled. Check run status in the interface. |
 | Results viewer cannot load archive | Upload the final DILS `.tar.gz` archive, not an extracted folder or intermediate file. |
 
 For differences from earlier DILS versions, including stochastic reproducibility and when to regenerate observed and reference tables together, see the [maintenance release notes](../RELEASE_NOTES.md#compatibility-and-reproducibility).
+
+For questions about DILS or interpreting results, use the [DILS discussion group](https://groups.google.com/g/dils---demographic-inferences-with-linked-selection).
 
 ## 19. References
 

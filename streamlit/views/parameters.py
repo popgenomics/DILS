@@ -7,8 +7,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from plot_style import apply_readable_style
+from results.parameter_summary import neural_network_summary, random_forest_summary
 from results.parsers import ParsedResults
-from results.schema import scale_parameter
+from results.schema import parameter_unit, scale_parameter
 
 _RANGE_FULL = "Full prior range"
 _RANGE_POSTERIOR = "Posterior-focused range"
@@ -37,12 +38,10 @@ def _focused_x_range(
     return lo - margin, hi + margin
 
 
-def render(data: ParsedResults) -> None:
-    st.subheader("Estimated parameters")
-
+def _render_histogram(data: ParsedResults) -> None:
     param_cols = [c for c in data.posterior.columns if c in data.prior.columns]
     if not param_cols:
-        st.warning("No overlapping parameters between prior and posterior files.")
+        st.info("The histogram needs both prior and posterior samples for the same parameter.")
         return
 
     param = st.selectbox("Parameter", param_cols, key="param_select")
@@ -99,7 +98,7 @@ def render(data: ParsedResults) -> None:
 
     layout_kw: dict = dict(
         barmode="overlay",
-        xaxis_title=param,
+        xaxis_title=f"{param} ({parameter_unit(param, data.nref)})",
         yaxis_title="Density",
         height=450,
         legend=dict(orientation="h", yanchor="bottom", y=1.02),
@@ -125,22 +124,40 @@ def render(data: ParsedResults) -> None:
     apply_readable_style(fig, **layout_kw)
     st.plotly_chart(fig, width="stretch")
 
-    if data.is_one_pop:
-        with st.container(border=True):
-            st.subheader("Parameter summary reports")
-            if data.parameter_reports.empty:
-                st.info("No 1-pop parameter report summaries found in this archive.")
-            else:
-                st.caption(
-                    "The report files list two estimation methods for each parameter: "
-                    "neural_network and random_forest."
-                )
-                st.dataframe(data.parameter_reports, width="stretch", hide_index=True)
-        return
 
+def _render_summary(title: str, table: pd.DataFrame, description: str) -> None:
     with st.container(border=True):
-        st.subheader("Random forest — highest posterior density")
-        if data.posterior_rf.empty:
-            st.info("No random-forest posterior summary found in this archive.")
-        else:
-            st.dataframe(data.posterior_rf, width="stretch", hide_index=True)
+        st.subheader(title)
+        if table.empty:
+            st.info("No estimates for this method or stage in the archive.")
+            return
+        st.caption(description)
+        number = st.column_config.NumberColumn(format="%.7g")
+        st.dataframe(
+            table, width="stretch", hide_index=True,
+            column_config={column: number for column in table.columns[2:]},
+        )
+
+
+def render(data: ParsedResults) -> None:
+    st.subheader("Estimated parameters")
+    _render_histogram(data)
+
+    order = list(dict.fromkeys([*data.prior, *data.posterior, *data.posterior_optimized]))
+    _render_summary(
+        "Random forest — posterior estimates",
+        random_forest_summary(data, order),
+        "The lower and upper bounds are the archived 2.5% and 97.5% posterior quantiles. "
+        "The centre is the posterior mean.",
+    )
+    interval = "The 95% HPD bounds are the shortest interval containing at least 95% of the posterior samples."
+    _render_summary(
+        "Neural network — posterior",
+        neural_network_summary(data.posterior, order, data.nref),
+        interval,
+    )
+    _render_summary(
+        "Neural network — optimized posterior",
+        neural_network_summary(data.posterior_optimized, order, data.nref),
+        interval,
+    )

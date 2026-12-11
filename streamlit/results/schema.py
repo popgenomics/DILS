@@ -22,23 +22,26 @@ TIME_SCALED_PARAMS = frozenset(
     {"Tsplit", "Tam", "Tsc", "Tdem1", "Tdem2"}
 )
 
-# Shape / migration parameters: no scaling
-UNIT_PARAMS = frozenset(
-    {
-        "M12",
-        "M21",
-        "shape_N_a",
-        "shape_N_b",
-        "shape_M12_a",
-        "shape_M12_b",
-        "shape_M21_a",
-        "shape_M21_b",
-        "founders1",
-        "founders2",
-        "nBarriersM12",
-        "nBarriersM21",
-    }
-)
+
+def parameter_unit(name: str, nref: float | None) -> str:
+    """Label the values returned by scale_parameter."""
+    if name in N_SCALED_PARAMS:
+        return "Diploid individuals" if nref is not None else "Ratio to Nref"
+    if name in TIME_SCALED_PARAMS:
+        return "Generations" if nref is not None else "Units of 4 × Nref generations"
+    if name in {"N", "Npast"}:
+        return "Diploid individuals"
+    if name == "Tdem":
+        return "Generations"
+    if name in {"M12", "M21"}:
+        return "4 × Nref × m"
+    if name in {"founders1", "founders2"}:
+        return "Fraction of Na"
+    if name in {"nBarriersM12", "nBarriersM21"}:
+        return "Loci"
+    if name.startswith(("shape_N_", "shape_M12_", "shape_M21_")):
+        return "Dimensionless"
+    return "Archive units"
 
 
 def scale_parameter(name: str, values, nref: float | None):
