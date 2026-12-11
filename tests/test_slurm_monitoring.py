@@ -90,15 +90,20 @@ class SlurmMonitoringTests(unittest.TestCase):
 
     def test_existing_slurm_run_refreshes_and_displays_final_results(self):
         config = self.settings.runs_root / "settings.yaml"
-        config.write_text("execution_mode: slurm\n")
+        config.write_text("execution_mode: slurm\nlocal_dev_mode: true\n")
         self.paths.expected_archive_path.touch()
         completed = subprocess.CompletedProcess([], 0, "59|COMPLETED|0:0\n", "")
         with (
             patch.object(settings, "SETTINGS_PATH", config),
-            patch.dict(os.environ, {"DILS_RUNS_ROOT": str(self.settings.runs_root)}),
+            patch.dict(os.environ, {"DILS_RUNS_ROOT": str(self.settings.runs_root), "DILS_WEB_DEV_MODE": "0"}),
             patch.object(run_manager.subprocess, "run", return_value=completed) as scheduler,
         ):
             app = AppTest.from_file(str(REPO / "streamlit" / "app.py")).run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.sidebar.radio[0].options, ["Submit DILS analysis", "Results viewer", "Help"])
+            scheduler.assert_not_called()
+            os.environ["DILS_WEB_DEV_MODE"] = "1"
+            app.run()
             app.sidebar.radio[0].set_value("Existing runs (dev/admin)").run()
         self.assertFalse(app.exception)
         scheduler.assert_called_once()

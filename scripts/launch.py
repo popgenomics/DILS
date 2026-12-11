@@ -16,6 +16,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "streamlit"))
 from config_yaml import fields_for_species
+from settings import load_settings, local_cpus
 
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+")
 SAFE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
@@ -174,19 +175,36 @@ def run_analysis(args: argparse.Namespace) -> int:
 
 def main(argv: list[str]) -> int:
     if argv and argv[0] == "web":
-        parser = argparse.ArgumentParser(prog="./dils web", description="Open the local DILS web interface.")
-        parser.add_argument("--port", type=int, default=8501, help="Local port (default: 8501)")
+        parser = argparse.ArgumentParser(
+            prog="./dils web",
+            description="Open the DILS web interface in user mode by default.",
+            epilog="Slurm CPU allocations are set by the administrator in streamlit/settings.yaml.",
+        )
+        parser.add_argument("--dev", action="store_true", help="Enable developer tools for this session")
+        parser.add_argument("--cores", type=int, metavar="CPUS",
+                            help="CPUs for local analyses (at least 2, default: 2 unless configured)")
+        parser.add_argument("--port", type=int, default=8501, help="Local web port (default: 8501)")
         args = parser.parse_args(argv[1:])
         if not 1 <= args.port <= 65535:
             parser.error("--port must be between 1 and 65535")
+        os.environ["DILS_WEB_DEV_MODE"] = "1" if args.dev else "0"
+        os.environ.pop("DILS_WEB_CORES", None)
+        if args.cores is not None:
+            os.environ["DILS_WEB_CORES"] = str(args.cores)
+        settings = load_settings()
+        if settings.execution_mode == "local":
+            local_cpus(settings)
         print(f"DILS web interface: http://127.0.0.1:{args.port}", flush=True)
         headless = "false" if os.environ.get("DILS_OPEN_BROWSER") == "1" else "true"
         os.chdir(ROOT)
-        os.execvp("streamlit", [
+        command = [
             "streamlit", "run", str(ROOT / "streamlit" / "app.py"),
             "--server.address=127.0.0.1", f"--server.port={args.port}",
             f"--server.headless={headless}", "--browser.gatherUsageStats=false",
-        ])
+        ]
+        if not settings.local_dev_mode:
+            command.append("--client.toolbarMode=viewer")
+        os.execvp("streamlit", command)
 
     parser = argparse.ArgumentParser(prog="./dils", description="Run a DILS analysis from a YAML file.")
     parser.add_argument("yaml", metavar="YAML", type=Path)

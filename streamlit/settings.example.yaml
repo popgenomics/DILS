@@ -28,11 +28,10 @@ default_memory_gb: 10
 # Prefix used when generating server-side run IDs / DILS timeStamp values.
 run_id_prefix: dils
 
-# Keep true for local development/admin use. This enables dev-only top-level
-# tools such as the YAML builder and command previews. Local users can see their
-# existing local runs. Shared Slurm services should set this false to hide
-# existing-run browsing until authenticated run ownership is implemented.
-local_dev_mode: true
+# Keep false for a shared Slurm service to hide developer tools and global run
+# browsing. Administrators can set true for a separate Slurm development service.
+# For local runs with ./dils web, use --dev to enable developer tools.
+local_dev_mode: false
 
 # Delete the Streamlit-managed uploaded FASTA copy after a run has completed
 # successfully and the final .tar.gz archive is present. The default is false

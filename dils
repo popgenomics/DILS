@@ -17,7 +17,14 @@ if (($# == 0)) || [[ $1 == --help || $1 == -h || $1 == --version ]]; then
 WEB INTERFACE
 
   ./dils web
-      Open DILS at http://127.0.0.1:8501
+      Open DILS in user mode at http://127.0.0.1:8501
+
+  ./dils web --dev
+      Enable developer tools for this session.
+
+  ./dils web --cores 8
+      Use 8 CPUs for local analyses. The default is 2 unless configured.
+      Slurm CPU allocations are set by the administrator in streamlit/settings.yaml.
 
   ./dils web --port 8502
       Use another port if port 8501 is already occupied.

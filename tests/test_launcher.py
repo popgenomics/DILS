@@ -22,8 +22,10 @@ class LauncherTests(unittest.TestCase):
         shutil.copy2(REPO / "dils", self.checkout)
         shutil.copy2(REPO / "VERSION", self.checkout)
         shutil.copytree(REPO / "scripts", self.checkout / "scripts")
-        (self.checkout / "streamlit").symlink_to(REPO / "streamlit")
+        shutil.copytree(REPO / "streamlit", self.checkout / "streamlit",
+                        ignore=shutil.ignore_patterns("settings.yaml", "__pycache__"))
         (self.checkout / "bin").symlink_to(REPO / "bin")
+        self.settings_path = self.checkout / "streamlit" / "settings.yaml"
         self.launcher = self.checkout / "dils"
         self.env = {key: value for key, value in os.environ.items() if not key.startswith("SLURM_")}
         self.runtime = self.checkout / ".dils-runtime"
@@ -46,7 +48,7 @@ class LauncherTests(unittest.TestCase):
         prefix.mkdir(parents=True)
         for program in ("python", "python3"):
             (prefix / program).symlink_to(sys.executable)
-        for program in ("R", "Rscript", "streamlit"):
+        for program in ("R", "Rscript"):
             (prefix / program).symlink_to("/bin/true")
         (self.runtime / "bin").mkdir()
         pypy = self.runtime / PYPY / "bin" / "pypy3"
@@ -54,6 +56,20 @@ class LauncherTests(unittest.TestCase):
         pypy.symlink_to("/bin/true")
         (self.runtime / "bin" / "pypy").symlink_to(pypy)
         (self.runtime / "environment.ready").touch()
+
+        streamlit = prefix / "streamlit"
+        streamlit.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, str(Path(sys.argv[2]).parent))\n"
+            "from settings import load_settings\n"
+            "cfg = load_settings()\n"
+            "record = dict(args=sys.argv[1:], cpus=cfg.default_cpus, dev=cfg.local_dev_mode,\n"
+            "              mode=cfg.execution_mode, memory=cfg.default_memory_gb)\n"
+            "Path(os.environ['DILS_TEST_RECORD']).write_text(json.dumps(record))\n"
+        )
+        streamlit.chmod(0o755)
 
         snakemake = prefix / "snakemake"
         snakemake.write_text(
@@ -93,7 +109,8 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(help_text.returncode, 0)
         self.assertEqual(self.launch().stdout, help_text.stdout)
         self.assertEqual(self.launch("-h").stdout, help_text.stdout)
-        self.assertIn("./dils web", help_text.stdout)
+        for option in ("--dev", "--cores", "--port"):
+            self.assertIn(f"./dils web {option}", help_text.stdout)
         missing = self.launch(self.config.name)
         self.assertNotEqual(missing.returncode, 0)
         self.assertIn("bash install.sh", missing.stderr)
@@ -110,14 +127,86 @@ class LauncherTests(unittest.TestCase):
         self.provide_test_runtime()
         help_text = self.launch("web", "--help")
         self.assertEqual(help_text.returncode, 0, help_text.stderr)
-        self.assertIn("--port PORT", help_text.stdout)
-        self.assertIn("default: 8501", help_text.stdout)
-        result = self.launch("web", "--port", "8502")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("http://127.0.0.1:8502", result.stdout)
+        for phrase in ("--dev", "--cores CPUS", "--port PORT", "default: 8501", "user mode", "Slurm"):
+            self.assertIn(phrase, help_text.stdout)
         invalid = self.launch("web", "--port", "65536")
         self.assertEqual(invalid.returncode, 2)
         self.assertIn("--port must be between 1 and 65535", invalid.stderr)
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 8, "needs at least eight CPUs")
+    def test_web_options_and_legacy_settings_precedence(self):
+        self.provide_test_runtime()
+        for options, dev, cpus, port in (
+            ((), False, 2, 8501),
+            (("--cores", "8"), False, 8, 8501),
+            (("--dev",), True, 2, 8501),
+            (("--dev", "--cores", "8"), True, 8, 8501),
+            (("--cores", "8", "--port", "8502"), False, 8, 8502),
+            (("--dev", "--cores", "8", "--port", "8502"), True, 8, 8502),
+        ):
+            with self.subTest(options=options):
+                result = self.launch("web", *options)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"http://127.0.0.1:{port}", result.stdout)
+                logged = json.loads(self.record.read_text())
+                self.assertEqual((logged["dev"], logged["cpus"]), (dev, cpus))
+                self.assertIn(f"--server.port={port}", logged["args"])
+                self.assertEqual("--client.toolbarMode=viewer" in logged["args"], not dev)
+        self.assertFalse(self.settings_path.exists())
+
+        legacy = b"local_dev_mode: true\ndefault_cpus: 4\n"
+        self.settings_path.write_bytes(legacy)
+        for options, expected in (
+            ((), (False, 4)),
+            (("--dev", "--cores", "8"), (True, 8)),
+            ((), (False, 4)),
+        ):
+            with self.subTest(options=options):
+                result = self.launch("web", *options, env={"DILS_WEB_DEV_MODE": "1", "DILS_WEB_CORES": "8"})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                logged = json.loads(self.record.read_text())
+                self.assertEqual((logged["dev"], logged["cpus"]), expected)
+                self.assertEqual(self.settings_path.read_bytes(), legacy)
+
+    def test_web_rejects_invalid_cpu_requests_without_starting(self):
+        self.provide_test_runtime()
+        available = len(os.sched_getaffinity(0))
+        for count, message in (
+            ("0", "at least 2 CPUs"),
+            ("1", "at least 2 CPUs"),
+            ("-2", "at least 2 CPUs"),
+            ("2.5", "invalid int value"),
+            (str(available + 1), f"Only {available} are available"),
+        ):
+            with self.subTest(count=count):
+                result = self.launch("web", "--cores", count)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.record.exists())
+        self.settings_path.write_text("default_cpus: 2.5\n")
+        self.assertIn("default_cpus", self.launch("web").stderr)
+        self.assertFalse(self.record.exists())
+
+    def test_web_preserves_slurm_resources_and_admin_restrictions(self):
+        self.provide_test_runtime()
+        slurm = b"execution_mode: slurm\ndefault_cpus: 10000\ndefault_memory_gb: 24\nlocal_dev_mode: false\n"
+        self.settings_path.write_bytes(slurm)
+        result = self.launch("web", "--dev", "--cores", "8")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("administrator", result.stderr)
+        self.assertIn("streamlit/settings.yaml", result.stderr)
+        self.assertFalse(self.record.exists())
+        result = self.launch("web", "--dev")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("enable local_dev_mode", result.stderr)
+        self.assertFalse(self.record.exists())
+        result = self.launch("web")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        logged = json.loads(self.record.read_text())
+        self.assertEqual((logged["mode"], logged["cpus"], logged["memory"], logged["dev"]),
+                         ("slurm", 10000, 24, False))
+        self.assertEqual(self.settings_path.read_bytes(), slurm)
+        self.assertFalse(Path(self.env["DILS_TEST_SLURM"]).exists())
 
     def test_invalid_yaml_input_and_cpu_requests(self):
         self.provide_test_runtime()

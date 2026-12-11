@@ -21,13 +21,12 @@ from run_manager import (
     launch_slurm_run,
     list_existing_runs,
     load_run_metadata,
-    local_cpus,
     mark_submission_failed,
     plan_run_paths,
     refresh_local_status,
     refresh_slurm_status,
 )
-from settings import load_settings
+from settings import LocalCpuError, load_settings, local_cpus
 from views.inputs import mutation_rate_input
 
 _RUN_ID_KEY = "new_run_preview_run_id"
@@ -399,13 +398,13 @@ def _launch_analysis(settings, metadata_path: Path) -> bool:
             launch_local_run(settings, metadata_path)
         else:
             job_id = launch_slurm_run(settings, metadata_path).slurm_job_id
-    except LocalRunBusy as exc:
+    except (LocalRunBusy, LocalCpuError) as exc:
         st.warning(str(exc))
         return False
     except Exception as exc:
         mark_submission_failed(
             metadata_path, str(exc),
-            local_cpus(settings) if local else settings.default_cpus,
+            settings.default_cpus,
             None if local else settings.default_memory_gb,
         )
         st.error("Run files were saved. The analysis could not be started.")
@@ -476,6 +475,14 @@ def render() -> None:
     except Exception as exc:
         st.error(f"Could not load run settings or YAML defaults: {exc}")
         return
+
+    if settings.execution_mode == "local":
+        try:
+            cpus = local_cpus(settings)
+        except LocalCpuError as exc:
+            st.error(str(exc))
+            return
+        st.caption(f"Local analyses use up to {cpus} CPUs. One analysis at a time.")
 
     run_id = _ensure_run_id(settings.run_id_prefix)
     if settings.local_dev_mode:
@@ -752,9 +759,7 @@ def render() -> None:
 
     with st.container(border=True):
         st.subheader("Submit and status")
-        if settings.execution_mode == "local":
-            st.markdown(f"**Run locally:** up to {local_cpus(settings)} CPUs. One analysis at a time.")
-        else:
+        if settings.execution_mode == "slurm":
             st.markdown(f"**Slurm resources:** {settings.default_cpus} CPUs, {settings.default_memory_gb} GB RAM")
 
         if st.button(

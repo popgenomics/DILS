@@ -16,6 +16,12 @@ bash install.sh
 ./dils web
 ```
 
+The web interface starts in user mode. Start it with `./dils web --dev` to
+show developer tools. Restart without `--dev` to return to user mode. For
+local analyses, `./dils web --cores 8` sets the CPU limit for that session.
+The default is two CPUs unless configured otherwise. For Slurm deployments,
+the administrator sets the resources.
+
 To run an analysis from a YAML file instead:
 
 ```bash

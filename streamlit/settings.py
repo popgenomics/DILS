@@ -37,6 +37,20 @@ class AppSettings:
     execution_mode: str = "local"
 
 
+class LocalCpuError(ValueError):
+    """The CPU allocation cannot run a local light-mode analysis."""
+
+
+def local_cpus(settings: AppSettings) -> int:
+    cpus = settings.default_cpus
+    available = len(os.sched_getaffinity(0))
+    if cpus < 2:
+        raise LocalCpuError(f"Local light-mode analyses need at least 2 CPUs. You requested {cpus}.")
+    if cpus > available:
+        raise LocalCpuError(f"You requested {cpus} CPUs for local analyses. Only {available} are available.")
+    return cpus
+
+
 def _default_settings_dict() -> dict[str, Any]:
     dils_bin_dir = REPO_ROOT / "bin"
     return {
@@ -49,7 +63,7 @@ def _default_settings_dict() -> dict[str, Any]:
         "snakemake_executable": "snakemake",
         "default_memory_gb": 10,
         "run_id_prefix": "dils",
-        "local_dev_mode": True,
+        "local_dev_mode": False,
         "delete_uploaded_fasta_after_completion": False,
         "notifications_enabled": False,
         "notification_backend": "file",
@@ -99,6 +113,31 @@ def load_settings() -> AppSettings:
     if execution_mode not in ("local", "slurm"):
         raise ValueError("execution_mode must be local or slurm.")
 
+    web_cores = os.environ.get("DILS_WEB_CORES")
+    if execution_mode == "slurm":
+        if web_cores is not None:
+            raise ValueError(
+                "--cores is for local web analyses. With Slurm, the administrator "
+                "configures the CPU allocation in streamlit/settings.yaml."
+            )
+        default_cpus = int(values.get("default_cpus", 10))
+    else:
+        requested = web_cores if web_cores is not None else str(values.get("default_cpus", 2))
+        try:
+            default_cpus = int(requested)
+        except ValueError as exc:
+            raise LocalCpuError("Set default_cpus in streamlit/settings.yaml to a whole number.") from exc
+
+    dev_mode = bool(values["local_dev_mode"])
+    web_dev_mode = os.environ.get("DILS_WEB_DEV_MODE")
+    if web_dev_mode is not None:
+        if web_dev_mode == "1" and execution_mode == "slurm" and not dev_mode:
+            raise ValueError(
+                "The administrator must enable local_dev_mode in streamlit/settings.yaml "
+                "to use --dev with Slurm."
+            )
+        dev_mode = web_dev_mode == "1"
+
     runs_root_env = os.environ.get("DILS_RUNS_ROOT")
     if runs_root_env:
         values["runs_root"] = runs_root_env
@@ -116,10 +155,10 @@ def load_settings() -> AppSettings:
         sbatch_executable=str(values.get("sbatch_executable", "sbatch")),
         sacct_executable=str(values.get("sacct_executable", "sacct")),
         snakemake_executable=str(values.get("snakemake_executable", "snakemake")),
-        default_cpus=int(values.get("default_cpus", 2 if execution_mode == "local" else 10)),
+        default_cpus=default_cpus,
         default_memory_gb=int(values.get("default_memory_gb", 10)),
         run_id_prefix=str(values.get("run_id_prefix", "dils")),
-        local_dev_mode=bool(values.get("local_dev_mode", True)),
+        local_dev_mode=dev_mode,
         delete_uploaded_fasta_after_completion=bool(
             values.get("delete_uploaded_fasta_after_completion", False)
         ),

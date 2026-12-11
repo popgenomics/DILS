@@ -81,6 +81,21 @@ open automatically. Choose **Submit DILS analysis** to start a local analysis
 or **Results viewer** to open an existing DILS `.tar.gz` archive. You can
 open the archive directly.
 
+`./dils web` starts in user mode even if an older settings file enables
+developer tools. For local use, add `--dev` to show these tools. Restart
+without `--dev` to return to user mode.
+
+For local analyses, DILS uses up to two CPUs by default, or the number set
+by `default_cpus` in `streamlit/settings.yaml`. Add `--cores` to override
+that value for the current web session. Choose at least two CPUs and stay
+within the number available to DILS. You can combine the launcher options,
+for example `./dils web --dev --cores 8 --port 8502`.
+
+For Slurm deployments, the administrator sets CPU and memory resources in
+`streamlit/settings.yaml` and controls whether `--dev` is available. The
+launcher leaves the settings file untouched. Run `./dils web --help` to
+see all options.
+
 Press **Ctrl+C** in the terminal to stop Streamlit. A local analysis keeps
 running on the computer. After restarting Streamlit, use **Existing runs**
 to check the status and download the archive once it is ready. If another

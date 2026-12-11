@@ -18,7 +18,7 @@ from threading import Thread
 from typing import Any, BinaryIO
 
 from notifications import write_lifecycle_notification
-from settings import AppSettings, load_settings
+from settings import AppSettings, load_settings, local_cpus
 
 _SAFE_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _LOCAL_ACCOUNT_LOCK = Path("/tmp") / f"dils-local-{os.getuid()}.lock"
@@ -453,10 +453,6 @@ def build_snakemake_command(
         "--configfile",
         str(config_yaml_path.resolve()),
     ]
-
-
-def local_cpus(settings: AppSettings) -> int:
-    return min(settings.default_cpus, len(os.sched_getaffinity(0)))
 
 
 def launch_local_run(settings: AppSettings, metadata_path: Path) -> None:

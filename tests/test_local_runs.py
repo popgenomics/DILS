@@ -26,6 +26,8 @@ class LocalRunTests(unittest.TestCase):
         self.enterContext(patch.object(run_manager, "_LOCAL_ACCOUNT_LOCK", self.lock))
         self.enterContext(patch.object(settings, "SETTINGS_PATH", self.home / "settings.yaml"))
         self.enterContext(patch.dict(os.environ, {"DILS_RUNS_ROOT": str(self.runs_root)}))
+        os.environ.pop("DILS_WEB_DEV_MODE", None)
+        os.environ.pop("DILS_WEB_CORES", None)
         self.executable = self.home / "snakemake"
         self.executable.write_text(
             f"#!{sys.executable}\n"
@@ -33,6 +35,7 @@ class LocalRunTests(unittest.TestCase):
             "import os, sys, time, yaml\n"
             "config = yaml.safe_load(Path(sys.argv[sys.argv.index('--configfile') + 1]).read_text())\n"
             "Path('cpus').write_text(str(len(os.sched_getaffinity(0))))\n"
+            "Path('snakemake-cpus').write_text(sys.argv[sys.argv.index('-j') + 1])\n"
             "Path('started').touch()\n"
             "if config['gate']:\n"
             "    until = time.monotonic() + 10\n"
@@ -92,19 +95,25 @@ class LocalRunTests(unittest.TestCase):
         completed = run_manager.refresh_local_status(self.settings, metadata_path)
         self.assertEqual(completed["local_exit_code"], 0)
         self.assertEqual(completed["final_archive_path"], str(paths.expected_archive_path))
-        self.assertEqual(int((paths.work_dir / "cpus").read_text()), run_manager.local_cpus(self.settings))
+        self.assertEqual((paths.work_dir / "cpus").read_text(), "2")
+        self.assertEqual((paths.work_dir / "snakemake-cpus").read_text(), "2")
         self.assertEqual(
             {run.run_id: run.status for run in run_manager.list_existing_runs(self.settings)},
             {"first": "completed", "second": "created"},
         )
 
     def test_existing_runs_refreshes_status_and_offers_download(self):
-        settings.SETTINGS_PATH.write_text("execution_mode: local\nlocal_dev_mode: false\n")
+        settings.SETTINGS_PATH.write_text("execution_mode: local\nlocal_dev_mode: true\n")
+        os.environ["DILS_WEB_DEV_MODE"] = "0"
         paths, metadata_path = self.prepare("view", gate=True)
         self.addCleanup((paths.work_dir / "continue").touch, exist_ok=True)
         run_manager.launch_local_run(self.settings, metadata_path)
 
         app = AppTest.from_file(str(REPO / "streamlit" / "app.py")).run()
+        self.assertEqual(app.sidebar.radio[0].options,
+                         ["Submit DILS analysis", "Results viewer", "Help", "Existing runs"])
+        self.assertIn("Local analyses use up to 2 CPUs. One analysis at a time.",
+                      [item.value for item in app.caption])
         app.sidebar.radio[0].set_value("Existing runs").run()
         self.assertFalse(app.exception)
         self.assertIn("**Current status:** `running`", [item.value for item in app.markdown])
@@ -115,6 +124,25 @@ class LocalRunTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("**Current status:** `completed`", [item.value for item in app.markdown])
         self.assertEqual(len(app.get("download_button")), 1)
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 8, "needs at least eight CPUs")
+    def test_web_override_reaches_snakemake_worker(self):
+        settings.SETTINGS_PATH.write_text("default_cpus: 4\n")
+        os.environ["DILS_WEB_CORES"] = "8"
+        os.environ["DILS_WEB_DEV_MODE"] = "1"
+        app = AppTest.from_file(str(REPO / "streamlit" / "app.py")).run()
+        self.assertFalse(app.exception)
+        self.assertIn("YAML builder (dev)", app.sidebar.radio[0].options)
+        self.assertIn("Local analyses use up to 8 CPUs. One analysis at a time.",
+                      [item.value for item in app.caption])
+
+        paths, metadata_path = self.prepare("eight")
+        configured = replace(settings.load_settings(), snakemake_executable=str(self.executable))
+        run_manager.launch_local_run(configured, metadata_path)
+        self.wait_for(lambda: run_manager.load_run_metadata(metadata_path)["status"] == "completed")
+        self.assertEqual(run_manager.load_run_metadata(metadata_path)["cpus"], 8)
+        self.assertEqual((paths.work_dir / "cpus").read_text(), "8")
+        self.assertEqual((paths.work_dir / "snakemake-cpus").read_text(), "8")
 
     def test_failed_or_missing_archive_status_is_recorded(self):
         for exit_code, archive, status in (
