@@ -221,7 +221,15 @@ Common statuses:
 
 The archive is downloadable when present, including when the scheduler state is unknown. On some clusters, the status of completed analyses is only available for a limited time.
 
-The web app uses the configured CPU limit. Only Slurm mode requests a memory allocation. The uploaded FASTA may be deleted automatically after successful completion if this is enabled by the administrator.
+The CPU budget covers the whole analysis. Simulations can run at the same
+time, and random forest calculations can use multiple CPUs. Light mode
+reduces the number of simulations and model-comparison trees independently
+of the CPU budget. Local analyses default to two CPUs and can run with one.
+Use `--cores` on the command line or when starting the local web interface.
+Large reference tables can require substantial RAM. On a shared Slurm web
+service, the administrator sets the CPU and memory allocations. The uploaded
+FASTA may be deleted automatically after successful completion if this is
+enabled by the administrator.
 
 Administrators can find instructions for [deploying the DILS web interface](cluster_deployment.md#part-ii-web-interface).
 

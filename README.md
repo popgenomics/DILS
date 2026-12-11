@@ -18,9 +18,13 @@ bash install.sh
 
 The web interface starts in user mode. Start it with `./dils web --dev` to
 show developer tools. Restart without `--dev` to return to user mode. For
-local analyses, `./dils web --cores 8` sets the CPU limit for that session.
-The default is two CPUs unless configured otherwise. For Slurm deployments,
-the administrator sets the resources.
+local analyses, `./dils web --cores 8` sets the total CPU budget for each
+analysis in that session. Command-line and local web analyses default to two
+CPUs. Use one or more CPUs, up to the number available. Light mode reduces the
+scientific workload independently of the CPU budget. Simulations can run at
+the same time, and random forests can use multiple CPUs. Large reference
+tables can require substantial RAM. For Slurm web deployments, the administrator
+sets the resources.
 
 To run an analysis from a YAML file instead:
 

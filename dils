@@ -23,7 +23,7 @@ WEB INTERFACE
       Enable developer tools for this session.
 
   ./dils web --cores 8
-      Use 8 CPUs for local analyses. The default is 2 unless configured.
+      Set the total CPU budget for local analyses to 8. The default is 2 unless configured.
       Slurm CPU allocations are set by the administrator in streamlit/settings.yaml.
 
   ./dils web --port 8502
@@ -35,7 +35,7 @@ COMMAND-LINE ANALYSIS
       Run a demographic analysis.
 
   ./dils my_analysis.yaml --cores 8
-      Allow up to 8 CPUs.
+      Set the total CPU budget for the analysis to 8.
 
   ./dils my_analysis.yaml --dry-run
       Check the analysis settings without running simulations.
@@ -69,7 +69,10 @@ PREPARING YOUR ANALYSIS
 
 COMPUTING RESOURCES
 
-  Default CPUs for command-line runs: 2 in light mode, 8 in standard mode.
+  Command-line runs default to 2 CPUs. Both modes can run with 1 CPU.
+  Simulations can run concurrently and random forest calculations can use multiple CPUs.
+  Light mode reduces the scientific workload independently of the CPU budget.
+  Large reference tables can require substantial RAM.
   Slurm is optional. Local analyses run without it.
 
 RESULTS

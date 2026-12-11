@@ -87,9 +87,9 @@ without `--dev` to return to user mode.
 
 For local analyses, DILS uses up to two CPUs by default, or the number set
 by `default_cpus` in `streamlit/settings.yaml`. Add `--cores` to override
-that value for the current web session. Choose at least two CPUs and stay
-within the number available to DILS. You can combine the launcher options,
-for example `./dils web --dev --cores 8 --port 8502`.
+that value for the current web session. The limit covers the whole analysis.
+Choose at least one CPU and stay within the number available to DILS. You can
+combine the launcher options, for example `./dils web --dev --cores 8 --port 8502`.
 
 For Slurm deployments, the administrator sets CPU and memory resources in
 `streamlit/settings.yaml` and controls whether `--dev` is available. The
@@ -138,10 +138,12 @@ filtering options, rates and prior bounds for your data.
 ```
 
 Add `--dry-run` to check the settings without running the analysis.
-DILS chooses the workflow from `nspecies`.
-It uses two CPUs when `lightMode: true` and eight when `lightMode: false`,
-matching the R steps. Use `--cores` to allow more CPUs. The request must
-fit the CPUs available to the process or granted by Slurm.
+DILS chooses the workflow from `nspecies`. Both light and standard analyses
+default to two CPUs. Use `--cores` to set the total budget, which must fit
+the CPUs available to the process or granted by Slurm. You can run either mode
+with one CPU. With more CPUs, simulations can run concurrently and random
+forests can use multiple CPUs. Light mode reduces the scientific workload.
+Allow enough RAM for the reference tables, especially for standard analyses.
 
 DILS creates `<timeStamp>.dils-run/` beside the YAML. Find
 `<timeStamp>.tar.gz` there once the run finishes. If a run fails, check

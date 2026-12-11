@@ -81,10 +81,11 @@ the intermediate files, log and final archive.
 
 Save the following script as `run_dils.sh` in the working directory.
 The example requests one node, two CPUs, 8 GiB of memory and a four-hour
-time limit. These are illustrative values. Use at least two CPUs in
-light mode and eight in standard mode to match the workflows' R worker
-counts. Choose memory and time limits for your dataset and cluster
-policy. If your site requires an account or partition, add the appropriate
+time limit. These are illustrative values. Choose the CPU budget for the
+whole analysis independently of light or standard mode. Concurrent
+simulations and parallel random forest calculations share that budget.
+Choose memory and time limits for your dataset and cluster policy. Large
+reference tables can require substantial RAM. If your site requires an account or partition, add the appropriate
 `#SBATCH` lines before the shell commands.
 
 ```bash
@@ -279,10 +280,11 @@ default_memory_gb: 8
 ```
 
 This example requests two CPUs per task and `--mem=8G` for the whole
-allocation. DILS passes the CPU count to Snakemake. Users do not set these
-values in the web interface, which uses light mode. Allow at least two
-CPUs because R uses two CPUs in light mode. Choose memory and
-time limits for your datasets and cluster policy. The example allocation
+allocation. DILS passes the CPU count to Snakemake as the budget for the
+whole analysis. The web interface uses light mode, which reduces the
+scientific workload independently of the CPU budget. The administrator sets
+the CPU and memory allocations. Choose memory and time limits for your
+datasets and cluster policy. The example allocation
 was used for a small one-population validation and is not a general
 resource estimate.
 

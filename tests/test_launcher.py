@@ -172,9 +172,8 @@ class LauncherTests(unittest.TestCase):
         self.provide_test_runtime()
         available = len(os.sched_getaffinity(0))
         for count, message in (
-            ("0", "at least 2 CPUs"),
-            ("1", "at least 2 CPUs"),
-            ("-2", "at least 2 CPUs"),
+            ("0", "at least 1 CPU"),
+            ("-2", "at least 1 CPU"),
             ("2.5", "invalid int value"),
             (str(available + 1), f"Only {available} are available"),
         ):
@@ -230,10 +229,32 @@ class LauncherTests(unittest.TestCase):
         for count in ("0", "999999"):
             result = self.launch(self.config.name, "--cores", count)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("CPUs", result.stderr)
-        self.set_config(1, lightMode=False)
-        self.assertIn("Standard mode needs", self.launch(self.config.name, "--cores", "2").stderr)
+            self.assertIn("CPU", result.stderr)
         self.assertFalse(self.record.exists())
+
+    def test_one_cpu_reaches_cli_and_local_web(self):
+        self.provide_test_runtime()
+        for light_mode in (True, False):
+            with self.subTest(light_mode=light_mode):
+                self.set_config(1, lightMode=light_mode)
+                result = self.launch(self.config.name, "--cores", "1", "--dry-run")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                record = json.loads(self.record.read_text())
+                self.assertEqual(record["cpus"], 1)
+                self.assertEqual(record["args"][record["args"].index("--cores") + 1], "1")
+        result = self.launch("web", "--cores", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.record.read_text())["cpus"], 1)
+
+    @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
+    def test_standard_mode_defaults_to_two_cpus(self):
+        self.provide_test_runtime()
+        self.set_config(1, lightMode=False)
+        result = self.launch(self.config.name, "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = json.loads(self.record.read_text())
+        self.assertEqual(record["cpus"], 2)
+        self.assertEqual(record["args"][record["args"].index("--cores") + 1], "2")
 
     @unittest.skipUnless(len(os.sched_getaffinity(0)) >= 2, "needs at least two CPUs")
     def test_selects_workflow_and_resolves_paths_in_fresh_run_directory(self):

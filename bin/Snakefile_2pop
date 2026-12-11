@@ -30,6 +30,12 @@ python = 'python3'
 # links to the codes
 binpath = workflow.basedir
 
+# Ranger uses the rule's thread budget. Keep other numerical libraries serial.
+serial_r_libraries = (
+	"OMP_NUM_THREADS=1 OMP_THREAD_LIMIT=1 OPENBLAS_NUM_THREADS=1 GOTO_NUM_THREADS=1 "
+	"MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 BLIS_NUM_THREADS=1 R_DATATABLE_NUM_THREADS=1"
+)
+
 # light or normal mode
 lightMode = config['lightMode']
 
@@ -38,7 +44,6 @@ nmultilocus = 1000 # number of multilocus simulations per iteration (500)
 
 # model comparison
 if lightMode==False:
-	nCPU_R = 8 # number of CPUs for the model comp for the model forest R functions (8)
 	ntree = 1000 # number of tree for the random forest (RF) model comparison (1000)
 	nIterations_model_comp = 10 # number of subdirectories for the simulations used in the RF model comparison
 	nIterations_estim_1_3 = 200 # number of subdirectories for the simulations used in the nnet param estimates (500)
@@ -47,7 +52,6 @@ if lightMode==False:
 	nPosterior2 = 1000 # (2000)
 	nPosterior3 = 5000 # (5000)
 else:
-	nCPU_R = 2
 	ntree = 250
 	nIterations_model_comp = 5 # number of subdirectories for the simulations used in the RF model comparison
 	nIterations_estim_1_3 = 20 # number of subdirectories for the simulations used in the nnet param estimates (500)
@@ -263,13 +267,12 @@ rule modelComparison:
 		expand("{timeStamp}/modelComp/hierarchical_models.txt", timeStamp=timeStamp),
 		expand("{timeStamp}/sfs_plot.pdf", timeStamp=timeStamp),
 		expand("{timeStamp}/sfs_table.txt", timeStamp=timeStamp)
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
 #		module load conda
 #		source activate R_env
-		Rscript --vanilla {binpath}/model_comp_2pop_allModels.R nameA={nameA} nameB={nameB} timeStamp={timeStamp} nMin={nMin} sub_dir_sim=modelComp nSubdir={nIterations_model_comp} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} population_growth={population_growth} modeBarrier={modeBarrier} binpath={binpath}
-#		Rscript {binpath}/model_comp_2pop_allModels_solenopsis.R nameA={nameA} nameB={nameB} timeStamp={timeStamp} nMin={nMin} sub_dir_sim=modelComp nSubdir={nIterations_model_comp} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} population_growth={population_growth} modeBarrier={modeBarrier} binpath={binpath}
+		{serial_r_libraries} Rscript --vanilla {binpath}/model_comp_2pop_allModels.R nameA={nameA} nameB={nameB} timeStamp={timeStamp} nMin={nMin} sub_dir_sim=modelComp nSubdir={nIterations_model_comp} ntree={ntree} ncores={threads} useSFS={useSFS} population_growth={population_growth} modeBarrier={modeBarrier} binpath={binpath}
 		"""
 
 # First round of estimation of the parameters of the best model (exploration of starting values)
@@ -307,11 +310,11 @@ rule estimation_best_model:
 		expand("{timeStamp}/best_model/posterior_bestModel.pdf", timeStamp=timeStamp),
 		expand("{timeStamp}/best_model/posterior_summary_RandomForest_bestModel.txt", timeStamp=timeStamp)
 
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
 		best_model=$(cat {input.best})
-		Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model nSubdir={nIterations_estim_1_3} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior2} binpath={binpath} path2observation={timeStamp}
+		{serial_r_libraries} Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model nSubdir={nIterations_estim_1_3} ntree={ntree} ncores={threads} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior2} binpath={binpath} path2observation={timeStamp}
 		"""
 
 # First optimization
@@ -343,11 +346,11 @@ rule estimation_best_model_2:
 		simulations=expand("{timeStamp}/best_model_2/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2)
 	output:
 		expand("{timeStamp}/best_model_2/posterior_bestModel.txt", timeStamp=timeStamp)
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
 		best_model=$(cat {input.best})
-		Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_2 nSubdir={nIterations_estim_2} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior2} binpath={binpath} path2observation={timeStamp}
+		{serial_r_libraries} Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_2 nSubdir={nIterations_estim_2} ntree={ntree} ncores={threads} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior2} binpath={binpath} path2observation={timeStamp}
 		"""
 
 rule simulation_best_model_3:
@@ -379,11 +382,11 @@ rule estimation_best_model_3:
 	output:
 		expand("{timeStamp}/best_model_3/report_{nameA}_{nameB}.txt", timeStamp=timeStamp, nameA=nameA, nameB=nameB),
 		expand("{timeStamp}/best_model_3/posterior_bestModel.txt", timeStamp=timeStamp)
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
 		best_model=$(cat {input.best})
-		Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_3 nSubdir={nIterations_estim_1_3} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior3} binpath={binpath} path2observation={timeStamp}
+		{serial_r_libraries} Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_3 nSubdir={nIterations_estim_1_3} ntree={ntree} ncores={threads} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior3} binpath={binpath} path2observation={timeStamp}
 		"""
 
 # second optimization
@@ -415,11 +418,11 @@ rule estimation_best_model_4:
 		simulations=expand("{timeStamp}/best_model_4/best_model_{i}/ABCstat.txt", timeStamp=timeStamp, i=ITERATIONS_ESTIMATES_2)
 	output:
 		expand("{timeStamp}/best_model_4/posterior_bestModel.txt", timeStamp=timeStamp)
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
 		best_model=$(cat {input.best})
-		Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_4 nSubdir={nIterations_estim_2} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior2} binpath={binpath} path2observation={timeStamp}
+		{serial_r_libraries} Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_4 nSubdir={nIterations_estim_2} ntree={ntree} ncores={threads} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior2} binpath={binpath} path2observation={timeStamp}
 		"""
 
 rule simulation_best_model_5:
@@ -452,11 +455,11 @@ rule estimation_best_model_5:
 		expand("{timeStamp}/best_model_5/report_{nameA}_{nameB}.txt", timeStamp=timeStamp, nameA=nameA, nameB=nameB),
 		expand("{timeStamp}/best_model_5/posterior_bestModel.txt", timeStamp=timeStamp),
 		expand("{timeStamp}/best_model_5/posterior_summary_RandomForest_bestModel.txt", timeStamp=timeStamp)
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
 		best_model=$(cat {input.best})
-		Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_5 nSubdir={nIterations_estim_1_3} ntree={ntree} ncores={nCPU_R} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior3} binpath={binpath} path2observation={timeStamp}
+		{serial_r_libraries} Rscript --vanilla {binpath}/estimates_2pop_best.R Nref={Nref} nameA={nameA} nameB={nameB} nMin={nMin} sub_dir_sim=best_model_5 nSubdir={nIterations_estim_1_3} ntree={ntree} ncores={threads} useSFS={useSFS} bestModel=${{best_model}} timeStamp={timeStamp} nPosterior={nPosterior3} binpath={binpath} path2observation={timeStamp}
 		"""
 
 # Gof
@@ -575,9 +578,9 @@ rule locus_modelComp:
 		"{timeStamp}/locus_modelComp/migration/ABCstat.txt"
 	output:
 		"{timeStamp}/locus_modelComp/locus_specific_modelComp.txt"
-	threads: nCPU_R
+	threads: workflow.cores
 	shell:
 		"""
-		Rscript --vanilla {binpath}/model_comp_2pop_locus.R timeStamp={timeStamp} ncores={nCPU_R} ntree={ntree}
+		{serial_r_libraries} Rscript --vanilla {binpath}/model_comp_2pop_locus.R timeStamp={timeStamp} ncores={threads} ntree={ntree}
 		"""
 

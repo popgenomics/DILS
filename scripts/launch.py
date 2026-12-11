@@ -36,14 +36,10 @@ def available_cpus() -> list[int]:
     return cpus
 
 
-def choose_cpus(light_mode: bool, requested: int | None, available: int) -> int:
-    minimum = 2 if light_mode else 8
-    mode = "Light mode" if light_mode else "Standard mode"
-    if available < minimum:
-        raise ValueError(f"{mode} needs {minimum} CPUs for the R steps. Only {available} are available.")
-    cores = minimum if requested is None else requested
-    if cores < minimum:
-        raise ValueError(f"{mode} needs at least {minimum} CPUs for the R steps. You requested {cores}.")
+def choose_cpus(requested: int | None, available: int) -> int:
+    cores = 2 if requested is None else requested
+    if cores < 1:
+        raise ValueError(f"The CPU budget must be at least 1 CPU. You requested {cores}.")
     if cores > available:
         raise ValueError(f"You requested {cores} CPUs. Only {available} are available.")
     return cores
@@ -156,7 +152,7 @@ def run_analysis(args: argparse.Namespace) -> int:
     config = args.yaml.expanduser().absolute()
     values, fasta = load_config(config)
     cpus = available_cpus()
-    cores = choose_cpus(values["lightMode"], args.cores, len(cpus))
+    cores = choose_cpus(args.cores, len(cpus))
     parent = config.parent.resolve()
     if not SAFE_PATH.fullmatch(str(parent)):
         raise ValueError("Move the YAML to a directory whose path contains no spaces or special characters.")
@@ -178,11 +174,13 @@ def main(argv: list[str]) -> int:
         parser = argparse.ArgumentParser(
             prog="./dils web",
             description="Open the DILS web interface in user mode by default.",
-            epilog="Slurm CPU allocations are set by the administrator in streamlit/settings.yaml.",
+            epilog=("The budget covers concurrent simulations and parallel random forest calculations. "
+                    "Light mode reduces the scientific workload. Large reference tables can use substantial RAM. "
+                    "Slurm CPU allocations are set by the administrator in streamlit/settings.yaml."),
         )
         parser.add_argument("--dev", action="store_true", help="Enable developer tools for this session")
         parser.add_argument("--cores", type=int, metavar="CPUS",
-                            help="CPUs for local analyses (at least 2, default: 2 unless configured)")
+                            help="Total CPUs per local analysis (minimum: 1, default: 2 unless configured)")
         parser.add_argument("--port", type=int, default=8501, help="Local web port (default: 8501)")
         args = parser.parse_args(argv[1:])
         if not 1 <= args.port <= 65535:
@@ -208,7 +206,7 @@ def main(argv: list[str]) -> int:
 
     parser = argparse.ArgumentParser(prog="./dils", description="Run a DILS analysis from a YAML file.")
     parser.add_argument("yaml", metavar="YAML", type=Path)
-    parser.add_argument("--cores", type=int, help="CPUs for Snakemake (default: 2 in light mode, 8 in standard mode)")
+    parser.add_argument("--cores", type=int, help="Total CPUs per analysis (minimum: 1, default: 2)")
     parser.add_argument("--dry-run", action="store_true", help="Check settings without running the analysis")
     args = parser.parse_args(argv)
     code = run_analysis(args)

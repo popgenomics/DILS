@@ -38,14 +38,14 @@ class AppSettings:
 
 
 class LocalCpuError(ValueError):
-    """The CPU allocation cannot run a local light-mode analysis."""
+    """The CPU budget is invalid or exceeds local resources."""
 
 
 def local_cpus(settings: AppSettings) -> int:
     cpus = settings.default_cpus
     available = len(os.sched_getaffinity(0))
-    if cpus < 2:
-        raise LocalCpuError(f"Local light-mode analyses need at least 2 CPUs. You requested {cpus}.")
+    if cpus < 1:
+        raise LocalCpuError(f"The local CPU budget must be at least 1 CPU. You requested {cpus}.")
     if cpus > available:
         raise LocalCpuError(f"You requested {cpus} CPUs for local analyses. Only {available} are available.")
     return cpus
