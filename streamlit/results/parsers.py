@@ -107,23 +107,25 @@ def _read_table(path: Path, sep: str = "\t") -> pd.DataFrame:
     return pd.read_csv(path, sep=sep, index_col=False)
 
 
+_REPORT_COLUMNS = ["stage", "method", "param", "quantile_025", "median_or_mean", "quantile_975"]
+
+
 def _read_parameter_report(path: Path, stage: str) -> pd.DataFrame:
     """Parse 1-pop report_<nameA>.txt parameter summaries if present."""
-    columns = ["stage", "method", "param", "HPD2.5%", "median", "HPD97.5%"]
     if not path.is_file():
-        return pd.DataFrame(columns=columns)
+        return pd.DataFrame(columns=_REPORT_COLUMNS)
 
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return pd.DataFrame(columns=columns)
+        return pd.DataFrame(columns=_REPORT_COLUMNS)
 
     header_index = next(
         (i for i, line in enumerate(lines) if line.split()[:1] == ["param"]),
         None,
     )
     if header_index is None:
-        return pd.DataFrame(columns=columns)
+        return pd.DataFrame(columns=_REPORT_COLUMNS)
 
     rows = []
     counts_by_param: dict[str, int] = {}
@@ -141,9 +143,7 @@ def _read_parameter_report(path: Path, stage: str) -> pd.DataFrame:
         counts_by_param[param] = occurrence + 1
 
         try:
-            hpd_low = float(parts[1])
-            median = float(parts[2])
-            hpd_high = float(parts[3])
+            low, center, high = map(float, parts[1:4])
         except ValueError:
             continue
 
@@ -152,13 +152,13 @@ def _read_parameter_report(path: Path, stage: str) -> pd.DataFrame:
                 "stage": stage,
                 "method": method,
                 "param": param,
-                "HPD2.5%": hpd_low,
-                "median": median,
-                "HPD97.5%": hpd_high,
+                "quantile_025": low,
+                "median_or_mean": center,
+                "quantile_975": high,
             }
         )
 
-    return pd.DataFrame(rows, columns=columns)
+    return pd.DataFrame(rows, columns=_REPORT_COLUMNS)
 
 
 def _parse_sfs_bin(label: str) -> tuple[int | None, int | None]:
@@ -273,9 +273,7 @@ def parse_archive(root: Path, display_name: str = "") -> ParsedResults:
     opt_dir = "best_model_7" if n_species == 1 else "best_model_5"
     posterior_optimized = _read_optional_table(root / opt_dir / "posterior_bestModel.txt")
 
-    parameter_reports = pd.DataFrame(
-        columns=["stage", "method", "param", "HPD2.5%", "median", "HPD97.5%"]
-    )
+    parameter_reports = pd.DataFrame(columns=_REPORT_COLUMNS)
     if n_species == 1:
         name_a = general_infos.get("nameA", "A")
         report_tables = [

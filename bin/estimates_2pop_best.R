@@ -75,9 +75,9 @@ options(digits=5)
 #list_models_param = c('SI_1N', 'SI_2N', 'IM_2M_2N', 'AM_2M_2N', 'SC_2M_2N')
 list_models_param = c(bestModel)
 for(model_tmp in list_models_param){
-	write(paste('\n#####\n\nparameters of model using neural_network (upper lines) and random_forest (lower lines): ', model_tmp, sep=''), outfile, append=T)
+	write(paste('\n#####\n\nparameters of model using neural_network (upper lines, median) and random_forest (lower lines, mean): ', model_tmp, sep=''), outfile, append=T)
 	posterior = get_posterior(nameA=nameA, nameB=nameB, nSubdir=nSubdir, sub_dir_sim=sub_dir_sim, model='best_model', sub_dir_model='bestModel', nPosterior=nPosterior, figure=T, timeStamp=timeStamp, path2observation=path2observation, useSFS=useSFS, ncores=ncores)
-	write('param\tHPD2.5%\tmedian\tHPD%97.5', outfile, append=T)
+	write('param\tquantile_025\tmedian_or_mean\tquantile_975', outfile, append=T)
 	for(i in 1:ncol(posterior[['neural_network']])){
 		param_i = colnames(posterior[['neural_network']])[i]
 		if(param_i=='N1' || param_i=='N2' || param_i=='Na'){

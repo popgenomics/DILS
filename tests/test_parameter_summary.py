@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 import unittest
 
 import pandas as pd
@@ -13,7 +14,7 @@ sys.path.insert(0, str(REPO / "streamlit"))
 
 from results.archive import extract_archive
 from results.parameter_summary import neural_network_summary, random_forest_summary
-from results.parsers import parse_archive
+from results.parsers import _read_parameter_report, parse_archive
 
 
 class ParameterSummaryTests(unittest.TestCase):
@@ -37,15 +38,24 @@ class ParameterSummaryTests(unittest.TestCase):
         self.assertAlmostEqual(table.loc["nBarriersM12", "Mean"], 576.57803)
 
     def test_one_population_report_uses_original_units(self):
-        reports = pd.DataFrame([
-            ["posterior", "neural_network", "N", 205, 275, 350],
-            ["posterior", "random_forest", "N", 200, 300, 450],
-            ["optimized posterior", "random_forest", "N", 300, 400, 550],
-        ], columns=["stage", "method", "param", "HPD2.5%", "median", "HPD97.5%"])
-        data = replace(self.data, general_infos={"nSpecies": "1"},
-                       posterior_rf=pd.DataFrame(), parameter_reports=reports)
-        table = random_forest_summary(data, ["N"])
-        self.assertEqual(table.iloc[0].tolist(), ["N", "Diploid individuals", 200, 300, 450])
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "report.txt"
+        for header in ("param HPD2.5% median HPD%97.5", "param quantile_025 median_or_mean quantile_975"):
+            with self.subTest(header=header):
+                path.write_text(f"{header}\nN 205 275 350\nN 200 300 450\n")
+                initial = _read_parameter_report(path, "posterior")
+                optimized = initial.assign(stage="optimized posterior", median_or_mean=400)
+                data = replace(self.data, general_infos={"nSpecies": "1"}, posterior_rf=pd.DataFrame(),
+                               parameter_reports=pd.concat([initial, optimized]))
+                table = random_forest_summary(data, ["N"])
+                self.assertEqual(table.iloc[0].tolist(), ["N", "Diploid individuals", 200, 300, 450])
+
+    def test_corrected_forest_headings_preserve_historical_values(self):
+        corrected = self.data.posterior_rf.rename(columns={
+            "HPD2.5%": "quantile_025", "median": "mean", "HPD%97.5": "quantile_975",
+        })
+        data = replace(self.data, posterior_rf=corrected)
+        order = list(self.data.prior)
+        pd.testing.assert_frame_equal(random_forest_summary(data, order), random_forest_summary(self.data, order))
 
     def test_shortest_interval_includes_most_draws_and_preserves_founder_fraction(self):
         samples = pd.DataFrame({

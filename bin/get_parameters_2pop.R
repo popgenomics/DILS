@@ -381,7 +381,7 @@ get_posterior<-function(nameA='spA', nameB='spB', nSubdir=10, sub_dir_sim='itera
 
 	
 	
-	write("param\tHPD2.5%\tmedian\tHPD%97.5", paste(timeStamp, '/', sub_dir_sim, '/posterior_summary_RandomForest_', sub_dir_model, '.txt', sep=''), append=F)
+	write("param\tquantile_025\tmean\tquantile_975", paste(timeStamp, '/', sub_dir_sim, '/posterior_summary_RandomForest_', sub_dir_model, '.txt', sep=''), append=F)
 	res_rf = list()
 	header_RF = NULL # contains the header of the file posterior_RandomForest
 	estimates_RF = NULL # contains the point estimates of the posterior_RandomForest

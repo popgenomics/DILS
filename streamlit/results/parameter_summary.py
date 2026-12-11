@@ -13,14 +13,17 @@ from results.schema import parameter_unit, scale_parameter
 
 def random_forest_summary(data: ParsedResults, order: list[str]) -> pd.DataFrame:
     """Read the saved quantiles and expectation, including one-population reports."""
-    archived = data.posterior_rf.rename(columns={"HPD%97.5": "HPD97.5%"})
+    archived = data.posterior_rf.rename(columns={
+        "HPD2.5%": "quantile_025", "median": "mean",
+        "HPD%97.5": "quantile_975", "HPD97.5%": "quantile_975",
+    })
     if archived.empty and data.is_one_pop and not data.parameter_reports.empty:
         reports = data.parameter_reports
         initial = reports[reports["stage"] == "posterior"]
         # A report has a neural-network row followed by a random-forest row.
-        archived = initial[initial["method"] == "random_forest"]
+        archived = initial[initial["method"] == "random_forest"].rename(columns={"median_or_mean": "mean"})
 
-    columns = ["param", "HPD2.5%", "median", "HPD97.5%"]
+    columns = ["param", "quantile_025", "mean", "quantile_975"]
     if not set(columns).issubset(archived.columns):
         return pd.DataFrame()
 
