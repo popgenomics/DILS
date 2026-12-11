@@ -2323,7 +2323,7 @@ server <- function(input, output, session = session) {
 
 				table_estimations = plot_ly( type = 'table',
 					header = list(
-						values = c("<b>Parameter</b>", "<b>HPD 0.025</b>", "<b>HPD median (posterior)</b>", "<b>HPD 0.975</b>", "<b>HPD 0.025</b>", "<b>HPD median (optimized posterior)</b>", "<b>HPD 0.975</b>"),
+						values = c("<b>Parameter</b>", "<b>2.5% quantile</b>", "<b>Median (posterior)</b>", "<b>97.5% quantile</b>", "<b>2.5% quantile</b>", "<b>Median (optimized posterior)</b>", "<b>97.5% quantile</b>"),
 						line = list(color = dark_grey),
 						fill = list(color = c(dark_grey, col_post1_header, col_post1_header, col_post1_header, col_post2_header, col_post2_header, col_post2_header)),
 						align = c('left','center'),
@@ -2425,7 +2425,7 @@ server <- function(input, output, session = session) {
 
 				table_estimations = plot_ly( type = 'table',
 					header = list(
-						values = c("<b>Parameter</b>", "<b>HPD 0.025</b>", "<b>HPD median (posterior)</b>", "<b>HPD 0.975</b>", "<b>HPD 0.025</b>", "<b>HPD median (optimized posterior)</b>", "<b>HPD 0.975</b>"),
+						values = c("<b>Parameter</b>", "<b>2.5% quantile</b>", "<b>Mean (posterior)</b>", "<b>97.5% quantile</b>", "<b>2.5% quantile</b>", "<b>Mean (optimized posterior)</b>", "<b>97.5% quantile</b>"),
 						line = list(color = dark_grey),
 						fill = list(color = c(dark_grey, col_post1_header, col_post1_header, col_post1_header, col_post2_header, col_post2_header, col_post2_header)),
 						align = c('left','center'),
@@ -2534,9 +2534,10 @@ server <- function(input, output, session = session) {
 			dark_grey = "#1e2b37"
 			light_grey = "#556270"
 
+			center_label = if (modeInference == "neural network") "Median" else "Mean"
 			table_estimations = plot_ly( type = 'table',
 				header = list(
-					values = c("<b>Parameter</b>", "<b>HPD 0.025</b>", "<b>HPD median (posterior)</b>", "<b>HPD 0.975</b>", "<b>HPD 0.025</b>", "<b>HPD median (optimized posterior)</b>", "<b>HPD 0.975</b>"),
+					values = c("<b>Parameter</b>", "<b>2.5% quantile</b>", paste0("<b>", center_label, " (posterior)</b>"), "<b>97.5% quantile</b>", "<b>2.5% quantile</b>", paste0("<b>", center_label, " (optimized posterior)</b>"), "<b>97.5% quantile</b>"),
 					line = list(color = dark_grey),
 					fill = list(color = c(dark_grey, col_post1_header, col_post1_header, col_post1_header, col_post4_header, col_post4_header, col_post4_header)),
 					align = c('left','center'),

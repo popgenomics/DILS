@@ -76,6 +76,7 @@ shutting it down or restarting it interrupts the analysis.
 - [Installation and automated regression tests](docs/installation.md)
 - [User manual and scientific references](docs/user_manual.md)
 - [Summary statistics and inference stages](docs/development/SUMMARY_STATISTICS_AUDIT.md)
+- [DILS v2026.3 release notes](docs/releases/v2026.3.md)
 - [DILS v2026.2.2 release notes](docs/releases/v2026.2.2.md)
 - [DILS v2026.2.1 release notes](docs/releases/v2026.2.1.md)
 - [DILS v2026.2 release notes](docs/releases/v2026.2.md)
