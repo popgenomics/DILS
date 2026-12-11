@@ -96,6 +96,12 @@ For Slurm deployments, the administrator sets CPU and memory resources in
 launcher leaves the settings file untouched. Run `./dils web --help` to
 see all options.
 
+If DILS asks you to choose an execution mode, open `streamlit/settings.yaml`
+and add one line at the top level. Use `execution_mode: local` to run on
+this computer or `execution_mode: slurm` to keep using a configured Slurm
+cluster. Save the file and restart DILS. For a shared service, ask the
+administrator to make this change.
+
 Press **Ctrl+C** in the terminal to stop Streamlit. A local analysis keeps
 running on the computer. After restarting Streamlit, use **Existing runs**
 to check the status and download the archive once it is ready. If another

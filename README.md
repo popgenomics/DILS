@@ -44,6 +44,8 @@ Slurm is optional. The DILS installer never installs it.
 - [Installation and automated regression tests](docs/installation.md)
 - [User manual and scientific references](docs/user_manual.md)
 - [Summary statistics and inference stages](docs/development/SUMMARY_STATISTICS_AUDIT.md)
+- [DILS v2026.2.2 release notes](docs/releases/v2026.2.2.md)
+- [DILS v2026.2.1 release notes](docs/releases/v2026.2.1.md)
 - [DILS v2026.2 release notes](docs/releases/v2026.2.md)
 - [DILS v2026.1 release notes and compatibility](RELEASE_NOTES.md)
 - [Final integration validation](docs/development/FINAL_VALIDATION.md)
